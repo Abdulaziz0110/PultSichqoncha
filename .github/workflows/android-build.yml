@@ -68,6 +68,13 @@ jobs:
           cp -a "$src"/. .
           ls -la
 
+      - name: Save PC program sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-server-src
+          path: pc/
+          if-no-files-found: error
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -139,3 +146,37 @@ jobs:
       - name: Fail if tests or lint failed
         if: steps.unit.outcome == 'failure' || steps.lint.outcome == 'failure'
         run: exit 1
+
+  pc-exe:
+    needs: build
+    if: ${{ always() }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download PC program sources
+        uses: actions/download-artifact@v4
+        with:
+          name: pc-server-src
+          path: pc
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test PC program
+        working-directory: pc
+        run: python -m unittest test_pult_server
+
+      - name: Build PultServer.exe
+        working-directory: pc
+        run: |
+          python -m pip install pyinstaller
+          python -m PyInstaller --onefile --console --name PultServer pult_server.py
+
+      - name: Upload PultServer.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: PultServer-exe
+          path: pc/dist/PultServer.exe
+          if-no-files-found: error
