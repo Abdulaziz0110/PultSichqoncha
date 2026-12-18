@@ -48,6 +48,9 @@ def until(fn, t=20):
     return False
 proc = None
 try:
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(20)
+    for n in nodes():
+        if n.get('text') == 'Wait': adb('shell', 'input', 'tap', *map(str, center(n)))
     adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.ui.MainActivity'); wait('Kompyuterga tez ulash'); shot('1-home')
     tap('Kompyuterga tez ulash'); tap('Boshlash'); wait('PIN:'); shot('2-quick')
