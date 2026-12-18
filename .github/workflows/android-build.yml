@@ -46,7 +46,7 @@ jobs:
           rm -rf /tmp/pz
           mkdir -p /tmp/pz/x
           cp "$zip_file" /tmp/pz/project.zip
-          unzip -q /tmp/pz/project.zip -d /tmp/pz/x
+          (cd /tmp/pz && python -m zipfile -e project.zip x)
           src=/tmp/pz/x
           if [ ! -f "$src/settings.gradle.kts" ]; then
             count=$(find "$src" -mindepth 1 -maxdepth 1 | wc -l)
