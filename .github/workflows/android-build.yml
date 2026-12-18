@@ -14,7 +14,84 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pc-exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync project from ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip_file=""
+          best=0
+          for f in *-project.zip; do
+            [ -f "$f" ] || continue
+            t=$(git log -1 --format=%ct -- "$f" 2>/dev/null || true)
+            t=${t:-0}
+            if [ -z "$zip_file" ] || [ "$t" -gt "$best" ]; then
+              zip_file="$f"
+              best="$t"
+            fi
+          done
+          if [ -z "$zip_file" ]; then
+            echo "No *-project.zip found in the repository root"
+            exit 1
+          fi
+          echo "Using $zip_file"
+          rm -rf /tmp/pz
+          mkdir -p /tmp/pz/x
+          cp "$zip_file" /tmp/pz/project.zip
+          unzip -q /tmp/pz/project.zip -d /tmp/pz/x
+          src=/tmp/pz/x
+          if [ ! -f "$src/settings.gradle.kts" ]; then
+            count=$(find "$src" -mindepth 1 -maxdepth 1 | wc -l)
+            only=$(find "$src" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+            if [ "$count" -eq 1 ] && [ -n "$only" ]; then
+              src="$only"
+            fi
+          fi
+          if [ ! -f "$src/settings.gradle.kts" ]; then
+            echo "settings.gradle.kts was not found in the ZIP"
+            exit 1
+          fi
+          rm -rf "$src/.git" "$src/.github" "$src/signing"
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name signing ! -name '*.zip' -exec rm -rf {} +
+          cp -a "$src"/. .
+          ls -la
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test PC program
+        working-directory: pc
+        run: python -m unittest test_pult_server
+
+      - name: Build PultServer.exe
+        working-directory: pc
+        run: |
+          python -m pip install pyinstaller
+          python -m PyInstaller --onefile --console --name PultServer pult_server.py
+
+      - name: Check that PultServer.exe connects by itself
+        working-directory: pc
+        run: python smoke_exe.py dist/PultServer.exe
+
+      - name: Upload PultServer.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: PultServer-exe
+          path: pc/dist/PultServer.exe
+          if-no-files-found: error
+
   build:
+    needs: pc-exe
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -68,12 +145,11 @@ jobs:
           cp -a "$src"/. .
           ls -la
 
-      - name: Save PC program sources
-        uses: actions/upload-artifact@v4
+      - name: Put the PC program into the app
+        uses: actions/download-artifact@v4
         with:
-          name: pc-server-src
-          path: pc/
-          if-no-files-found: error
+          name: PultServer-exe
+          path: app/src/main/assets/pc
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -116,6 +192,12 @@ jobs:
       - name: Build release APK
         run: gradle --no-daemon --stacktrace assembleRelease
 
+      - name: Check that the APK contains the PC program
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -l app/build/outputs/apk/release/*.apk | grep 'assets/pc/PultServer.exe'
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -147,36 +229,32 @@ jobs:
         if: steps.unit.outcome == 'failure' || steps.lint.outcome == 'failure'
         run: exit 1
 
-  pc-exe:
+  emulator:
     needs: build
-    if: ${{ always() }}
-    runs-on: windows-latest
-    timeout-minutes: 20
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Download PC program sources
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: PultServer-exe, path: exe }
+      - run: |
+          unzip -q PultSichqoncha-project.zip -d /tmp/x && cp -r /tmp/x/pc pc
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
-          name: pc-server-src
-          path: pc
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Test PC program
-        working-directory: pc
-        run: python -m unittest test_pult_server
-
-      - name: Build PultServer.exe
-        working-directory: pc
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: adb install apk/*.apk && python3 .github/ci/emu.py
+      - if: always()
         run: |
-          python -m pip install pyinstaller
-          python -m PyInstaller --onefile --console --name PultServer pult_server.py
-
-      - name: Upload PultServer.exe
-        uses: actions/upload-artifact@v4
-        with:
-          name: PultServer-exe
-          path: pc/dist/PultServer.exe
-          if-no-files-found: error
+          cp apk/*.apk ciout/ || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f ciout && git commit -qm "CI output [skip ci]" && git push origin "HEAD:${GITHUB_REF_NAME}"
