@@ -1,0 +1,89 @@
+address and PIN shown
+PIN page
+PIN accepted
+main page
+PC program from phone is identical to the built one
+PC program connected to phone by itself
+touchpad moves the mouse
+upload answered
+upload stored in Download/Pult
+file pushed from phone to PC
+reconnects after the PC program restarts
+link stays up for 25 s
+link survives screen off
+manual Wi-Fi connection still works
+no crashes
+---
+/home/runner/work/PultSichqoncha/PultSichqoncha/pc/pult_server.py:1041: DeprecationWarning: Due to '_pack_', the 'SOCKADDR_BTH' Structure will use memory layout compatible with MSVC (Windows). If this is intended, set _layout_ to 'ms'. The implicit default is deprecated and slated to become an error in Python 3.19.
+  class SOCKADDR_BTH(_ct.Structure):
+==================================================
+ Pult Sichqoncha ishlayapti
+ Kod: 706208
+ Nom: Uy-PC
+ Manzil: 10.1.0.73:47822
+==================================================
+Telefonda 'Kompyuterga tez ulash' ochiq bo'lsa, dastur o'zi ulanadi.
+Ulanmasa: telefonda kompyuterni tanlang va shu kodni kiriting.
+Telefondan kelgan fayllar: /home/runner/Downloads/Pult
+Q + Enter - chiqish
+Telefonga ulandi: 127.0.0.1
+  -> ('move', 4, 2)
+  -> ('move', 26, 13)
+  -> ('move', 21, 10)
+  -> ('move', 21, 11)
+  -> ('move', 22, 11)
+  -> ('move', 20, 10)
+  -> ('move', 21, 10)
+  -> ('move', 21, 11)
+  -> ('move', 20, 10)
+  -> ('move', 21, 10)
+  -> ('move', 20, 10)
+  -> ('move', 22, 11)
+  -> ('move', 21, 11)
+  -> ('move', 21, 10)
+  -> ('move', 20, 10)
+  -> ('move', 22, 11)
+  -> ('move', 21, 11)
+  -> ('move', 25, 12)
+  -> ('move', 15, 8)
+  -> ('move', 23, 11)
+  -> ('move', 20, 10)
+  -> ('move', 23, 12)
+  -> ('move', 20, 10)
+  -> ('move', 24, 12)
+  -> ('move', 20, 10)
+  -> ('move', 20, 10)
+  -> ('move', 17, 8)
+  -> ('move', 23, 12)
+  -> ('move', 21, 10)
+  -> ('move', 25, 13)
+Fayl olinmoqda: dars.txt
+Fayl saqlandi: /home/runner/Downloads/Pult/dars.txt
+/home/runner/work/PultSichqoncha/PultSichqoncha/pc/pult_server.py:1041: DeprecationWarning: Due to '_pack_', the 'SOCKADDR_BTH' Structure will use memory layout compatible with MSVC (Windows). If this is intended, set _layout_ to 'ms'. The implicit default is deprecated and slated to become an error in Python 3.19.
+  class SOCKADDR_BTH(_ct.Structure):
+==================================================
+ Pult Sichqoncha ishlayapti
+ Kod: 706208
+ Nom: Uy-PC
+ Manzil: 10.1.0.73:47822
+==================================================
+Telefonda 'Kompyuterga tez ulash' ochiq bo'lsa, dastur o'zi ulanadi.
+Ulanmasa: telefonda kompyuterni tanlang va shu kodni kiriting.
+Telefondan kelgan fayllar: /home/runner/Downloads/Pult
+Q + Enter - chiqish
+Telefonga ulandi: 127.0.0.1
+/home/runner/work/PultSichqoncha/PultSichqoncha/pc/pult_server.py:1041: DeprecationWarning: Due to '_pack_', the 'SOCKADDR_BTH' Structure will use memory layout compatible with MSVC (Windows). If this is intended, set _layout_ to 'ms'. The implicit default is deprecated and slated to become an error in Python 3.19.
+  class SOCKADDR_BTH(_ct.Structure):
+==================================================
+ Pult Sichqoncha ishlayapti
+ Kod: 135790
+ Nom: Uy-PC
+ Manzil: 10.1.0.73:47822
+==================================================
+Telefonda 'Kompyuterga tez ulash' ochiq bo'lsa, dastur o'zi ulanadi.
+Ulanmasa: telefonda kompyuterni tanlang va shu kodni kiriting.
+Telefondan kelgan fayllar: /home/runner/Downloads/Pult
+Q + Enter - chiqish
+Ulandi (tarmoq): 127.0.0.1
+
+---
