@@ -123,7 +123,7 @@ try:
     fid = [re.search(r'_id=(\d+)', l).group(1) for l in q.splitlines() if 'hisobot.txt' in l][-1]
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.ui.MainActivity', '-a', 'android.intent.action.SEND', '-t', 'text/plain', '--eu', 'android.intent.extra.STREAM', 'content://media/external/downloads/' + fid)
     wait('Yuborish va ochish'); shot('18-files'); tap('Yuborish va ochish'); target = os.path.expanduser('~/Downloads/Pult/hisobot.txt')
-    need(until(lambda: os.path.exists(target)) and open(target).read() == 'hisobot' * 1000, 'file from the phone arrives'); tap("Manzilni ko'rsatish"); time.sleep(2); 
+    need(until(lambda: os.path.exists(target)) and open(target).read() == 'hisobot' * 1000, 'file from the phone arrives'); time.sleep(1)
     adb('shell', 'input', 'swipe', '540', '1700', '540', '700', '300'); time.sleep(1); shot('19-files-qr')
     # reconnect
     n = sum('Telefonga ulandi' in m for m in logs); app.stop(); time.sleep(3); app = pc(code); need(until(lambda: sum('Telefonga ulandi' in m for m in logs) == n + 1, 30), 'reconnects after the program restarts')
