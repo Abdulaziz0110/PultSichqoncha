@@ -1,0 +1,38 @@
+installs over version 2.1
+share sheet offers the program file
+phone shows the same number and the browser
+browser waits
+allowed on the phone
+page opens without a PIN
+program from the phone is identical to the built one
+program connected by itself
+start with Windows is switched from the phone
+touchpad moves the mouse
+tap clicks
+touch on the screen picture clicks there
+long press is the right button
+dragging on the picture
+program is opened
+site is opened
+clipboard from the computer
+clipboard to the computer
+lock
+shut down after a question
+timer
+game key stays down while held
+next slide
+play and pause
+live typing
+file from the PC program arrives
+file is in Download/Pult
+file from the phone arrives
+---
+Telefonga ulandi: 127.0.0.1
+Telefonga yuborilmoqda: hisobot.txt
+Telefonga yetib bordi: hisobot.txt
+Fayl olinmoqda: hisobot.txt
+Fayl saqlandi: /home/runner/Downloads/Pult/hisobot.txt
+Telefon uzildi: 127.0.0.1
+---
+[('autostart', True), ('run', 'calc'), ('run', 'https://www.youtube.com'), ('clipboard', 17), ('power', 'lock', 0), ('power', 'shutdown', 10), ('power', 'shutdown', 1800)]
+---
