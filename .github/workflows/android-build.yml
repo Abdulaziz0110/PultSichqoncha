@@ -83,16 +83,6 @@ jobs:
         working-directory: pc
         run: python smoke_exe.py dist/PultServer.exe
 
-      - name: Save picture
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p ciwin; cp pc/dist/screen.jpg ciwin/ || true; ls -l pc/dist > ciwin/size.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f ciwin; git commit -qm "CI picture [skip ci]" ciwin || exit 0
-          git stash -uq; git pull -q --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:${GITHUB_REF_NAME}" || true; git stash pop -q || true
-
       - name: Upload PultServer.exe
         uses: actions/upload-artifact@v4
         with:
@@ -238,42 +228,3 @@ jobs:
       - name: Fail if tests or lint failed
         if: steps.unit.outcome == 'failure' || steps.lint.outcome == 'failure'
         run: exit 1
-
-  emulator:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { api: 34, target: google_apis, arch: x86_64, script: emu.py }
-          - { api: 27, target: google_apis, arch: x86, script: old.py }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: apk, path: apk }
-      - uses: actions/download-artifact@v4
-        with: { name: PultServer-exe, path: exe }
-      - env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          gh run download 50320475908 -n apk -D old
-          unzip -q PultSichqoncha-project.zip -d /tmp/x && cp -r /tmp/x/pc pc
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          profile: pixel_5
-          disable-animations: true
-          script: python3 .github/ci/${{ matrix.script }}
-      - if: always()
-        run: |
-          mkdir -p ciout ciold; [ "${{ matrix.api }}" = 34 ] && cp apk/*.apk ciout/ || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f ciout ciold; git commit -qm "CI output ${{ matrix.api }} [skip ci]" || exit 0
-          for i in 1 2 3 4 5; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:${GITHUB_REF_NAME}" && break; sleep 5; done
