@@ -1,0 +1,20 @@
+installs over version 2.1
+share sheet offers the program file
+phone shows the same number and the browser
+browser waits
+allowed on the phone
+page opens without a PIN
+program from the phone is identical to the built one
+program connected by itself
+start with Windows is switched from the phone
+touchpad moves the mouse
+tap clicks
+touch on the screen picture clicks there
+long press is the right button
+dragging on the picture
+---
+Telefonga ulandi: 127.0.0.1
+Telefon uzildi: 127.0.0.1
+---
+[('autostart', True)]
+---
