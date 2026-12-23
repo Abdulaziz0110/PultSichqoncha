@@ -7,7 +7,7 @@ on:
       - '*-project.zip'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-build
@@ -77,9 +77,9 @@ jobs:
         working-directory: pc
         run: |
           python -m pip install pyinstaller
-          python -m PyInstaller --onefile --console --name PultServer pult_server.py
+          python -m PyInstaller --onefile --windowed --name PultServer --icon pult.ico --version-file version.txt --add-data "pult.png;." pult_server.py
 
-      - name: Check that PultServer.exe connects by itself
+      - name: Check that PultServer.exe connects and works
         working-directory: pc
         run: python smoke_exe.py dist/PultServer.exe
 
@@ -94,10 +94,6 @@ jobs:
     needs: pc-exe
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -167,28 +163,6 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Create signing key (first run only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f signing/release.jks ] && [ -f signing/signing.properties ]; then
-            echo "Signing key already exists"
-            exit 0
-          fi
-          mkdir -p signing
-          rm -f signing/release.jks
-          pass=$(openssl rand -hex 16)
-          keytool -genkeypair -keystore signing/release.jks -storetype PKCS12 \
-            -alias pult -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$pass" -keypass "$pass" \
-            -dname "CN=Pult Sichqoncha, O=Pult, C=UZ"
-          printf 'storePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$pass" "pult" "$pass" > signing/signing.properties
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f signing/release.jks signing/signing.properties
-          git commit -m "Add signing key [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
       - name: Build release APK
         run: gradle --no-daemon --stacktrace assembleRelease
 
@@ -198,10 +172,30 @@ jobs:
           set -euo pipefail
           unzip -l app/build/outputs/apk/release/*.apk | grep 'assets/pc/PultServer.exe'
 
+      # Kalit repoda shifrlangan (signing/kalit.p12.gpg), paroli faqat KALIT secret'ida.
+      # Secret bo'lmasa, build faqat sinov uchun: telefondagi ilova ustiga o'rnatilmaydi.
+      - name: Imzolash
+        id: imzo
+        env:
+          KALIT: ${{ secrets.KALIT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$KALIT" ]; then
+            echo "::warning::KALIT secret'i yo'q. Bu APK faqat sinov uchun, telefonga o'rnatmang."
+            echo "belgi=-SINOV" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for f in app/build/outputs/apk/release/*.apk; do
+            bash signing/imzola.sh "$f" "$RUNNER_TEMP/imzoli.apk"
+            mv "$RUNNER_TEMP/imzoli.apk" "$f"
+          done
+          echo "tayyor=1" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: apk
+          name: apk${{ steps.imzo.outputs.belgi }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
