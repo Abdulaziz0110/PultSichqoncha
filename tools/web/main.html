@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pult Sichqoncha</title>
+<style>{STYLE}</style></head>
+<body><header><div class="in"><div class="socket"><svg viewBox="0 0 256 256"><path d="{PHONE}"/></svg></div><div><h1>Telefon fayllari</h1><p>Pult Sichqoncha</p></div></div></header><div class="in">{CORD}</div><main>
+<section class="{{PROGRAM}}"><h2>Kompyuterni telefondan boshqarish</h2>
+<a class="btn" href="/pc">Dasturni yuklab olish</a>
+<ol><li>Yuklangan <b>PultServer</b> faylini oching, nomini o'zgartirmang.</li>
+<li>Windows to'xtatsa: «Подробнее» (More info), keyin «Выполнить в любом случае» (Run anyway).</li></ol></section>
+<section><h2>Telefondan olish</h2><div id="list"><p class="soft {{EMPTY}}" style="margin:0">Hozircha fayl yo'q. Telefonda «Fayllar» ni oching va fayl tanlang.</p>
+<ul class="files">{{FILES}}</ul></div><!--end--></section>
+<section><h2>Telefonga yuborish</h2>
+<label class="drop" id="drop"><input id="file" type="file" multiple><b id="chosen">Fayl tanlash</b></label>
+<button class="btn" id="send" type="button">Yuborish</button>
+<div id="bar" class="bar hide"><i></i></div><p id="msg" class="hide" role="status"></p></section>
+</main>
+<script>
+(function(){
+var el=function(id){return document.getElementById(id);},input=el('file'),button=el('send'),bar=el('bar'),msg=el('msg'),drop=el('drop'),chosen=[],busy=false;
+function say(text,bad){msg.textContent=text;msg.className=bad?'err':'';}
+function choose(files){
+  chosen=Array.prototype.slice.call(files||[]);
+  el('chosen').textContent=chosen.length===0?'Fayl tanlash':chosen.length===1?chosen[0].name:chosen.length+' ta fayl tanlandi';
+  if(chosen.length){msg.className='hide';}
+}
+function done(text,bad){busy=false;button.disabled=false;bar.className='bar hide';choose([]);input.value='';say(text,bad);}
+function send(files,i){
+  if(i>=files.length){done(files.length===1?'Yuborildi: '+files[0].name:'Yuborildi: '+files.length+' ta fayl');return;}
+  var x=new XMLHttpRequest(),f=files[i],part=files.length>1?' ('+(i+1)+'/'+files.length+')':'';
+  function show(share){var p=Math.round((i+share)*100/files.length);bar.firstChild.style.width=p+'%';say(p+'%  '+f.name+part);}
+  x.open('POST','/upload?name='+encodeURIComponent(f.name));
+  x.setRequestHeader('X-Pult','1');
+  x.upload.onprogress=function(e){if(e.lengthComputable){show(e.total?e.loaded/e.total:1);}};
+  x.onload=function(){if(x.status===200){send(files,i+1);}else{done('Yuborilmadi: '+f.name+'. Telefonda sahifa ochiq turganini tekshiring.',true);}};
+  x.onerror=function(){done('Yuborilmadi: '+f.name+'. Telefonda sahifa ochiq turganini tekshiring.',true);};
+  bar.className='bar';show(0);x.send(f);
+}
+input.onchange=function(){choose(input.files);};
+button.onclick=function(){if(!chosen.length){say('Avval fayl tanlang',true);return;}busy=true;button.disabled=true;send(chosen,0);};
+drop.ondragover=function(e){e.preventDefault();drop.className='drop on';};
+drop.ondragleave=function(){drop.className='drop';};
+drop.ondrop=function(e){e.preventDefault();drop.className='drop';if(!busy&&e.dataTransfer){choose(e.dataTransfer.files);}};
+// Telefonda tanlangan yangi fayllar sahifani yangilamasdan chiqadi.
+function fresh(){
+  if(document.hidden){return;}
+  var x=new XMLHttpRequest();
+  x.open('GET','/');
+  x.onload=function(){
+    var a=x.responseText.indexOf('<div id="list">'),b=x.responseText.indexOf('</div><!--end-->');
+    if(a<0||b<0){location.reload();return;}
+    var html=x.responseText.substring(a+15,b);
+    if(html!==last){last=html;el('list').innerHTML=html;}
+  };
+  x.send();
+}
+var last=null;
+setInterval(fresh,4000);
+})();
+</script></body></html>

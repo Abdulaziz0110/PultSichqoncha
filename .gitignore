@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+app/src/main/assets/pc/PultServer.exe
+.kotlin/
+__pycache__/
+*.pyc
+app/src/main/assets/pc/

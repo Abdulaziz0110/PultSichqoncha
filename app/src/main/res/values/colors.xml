@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ui/look/Look.kt dagi ranglar bilan bir xil (LookTest tekshiradi). -->
+<resources>
+    <color name="launcher">#FF6A13</color>
+    <color name="strip">#FF6A13</color>
+    <color name="on_strip">#17181A</color>
+    <color name="strip_edge">#C24A00</color>
+    <color name="body">#E4E8EB</color>
+    <color name="ink">#17181A</color>
+    <color name="mat">#2A2E33</color>
+    <color name="mat_dot">#444B52</color>
+    <color name="mat_edge">#17191C</color>
+    <color name="on_mat">#F3F5F7</color>
+    <color name="plate_key">#E4E8EB</color>
+    <color name="plate_key_edge">#AFB8C0</color>
+</resources>

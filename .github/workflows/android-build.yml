@@ -3,15 +3,19 @@ name: Android build
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '*-project.zip'
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: android-build
-  cancel-in-progress: false
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
   pc-exe:
@@ -23,46 +27,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Sync project from ZIP
+      - name: Take the sources from a ZIP when there is a newer one
         shell: bash
-        run: |
-          set -euo pipefail
-          zip_file=""
-          best=0
-          for f in *-project.zip; do
-            [ -f "$f" ] || continue
-            t=$(git log -1 --format=%ct -- "$f" 2>/dev/null || true)
-            t=${t:-0}
-            if [ -z "$zip_file" ] || [ "$t" -gt "$best" ]; then
-              zip_file="$f"
-              best="$t"
-            fi
-          done
-          if [ -z "$zip_file" ]; then
-            echo "No *-project.zip found in the repository root"
-            exit 1
-          fi
-          echo "Using $zip_file"
-          rm -rf /tmp/pz
-          mkdir -p /tmp/pz/x
-          cp "$zip_file" /tmp/pz/project.zip
-          (cd /tmp/pz && python -m zipfile -e project.zip x)
-          src=/tmp/pz/x
-          if [ ! -f "$src/settings.gradle.kts" ]; then
-            count=$(find "$src" -mindepth 1 -maxdepth 1 | wc -l)
-            only=$(find "$src" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-            if [ "$count" -eq 1 ] && [ -n "$only" ]; then
-              src="$only"
-            fi
-          fi
-          if [ ! -f "$src/settings.gradle.kts" ]; then
-            echo "settings.gradle.kts was not found in the ZIP"
-            exit 1
-          fi
-          rm -rf "$src/.git" "$src/.github" "$src/signing"
-          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name signing ! -name '*.zip' -exec rm -rf {} +
-          cp -a "$src"/. .
-          ls -la
+        run: bash .github/zip.sh
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -71,15 +38,20 @@ jobs:
 
       - name: Test PC program
         working-directory: pc
-        run: python -m unittest test_pult_server
+        run: python -m unittest test_pult_safe test_pult_server
 
       - name: Build PultServer.exe
         working-directory: pc
+        shell: bash
         run: |
+          set -euo pipefail
           python -m pip install pyinstaller
-          python -m PyInstaller --onefile --windowed --name PultServer --icon pult.ico --version-file version.txt --add-data "pult.png;." pult_server.py
+          python -m PyInstaller --onefile --windowed --name PultServer --icon pult.ico --version-file version.txt \
+            --add-data "pult.png;." --add-data "art/*.png;art" \
+            --add-data "../app/src/main/res/font/play_400.ttf;." --add-data "../app/src/main/res/font/play_700.ttf;." \
+            pult_server.py
 
-      - name: Check that PultServer.exe connects and works
+      - name: Check that PultServer.exe connects, works and replaces itself
         working-directory: pc
         run: python smoke_exe.py dist/PultServer.exe
 
@@ -89,6 +61,14 @@ jobs:
           name: PultServer-exe
           path: pc/dist/PultServer.exe
           if-no-files-found: error
+
+      - name: Upload the picture of the window
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-rasm
+          path: pc/dist/*.jpg
+          if-no-files-found: ignore
 
   build:
     needs: pc-exe
@@ -100,46 +80,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Sync project from ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          zip_file=""
-          best=0
-          for f in *-project.zip; do
-            [ -f "$f" ] || continue
-            t=$(git log -1 --format=%ct -- "$f" 2>/dev/null || true)
-            t=${t:-0}
-            if [ -z "$zip_file" ] || [ "$t" -gt "$best" ]; then
-              zip_file="$f"
-              best="$t"
-            fi
-          done
-          if [ -z "$zip_file" ]; then
-            echo "No *-project.zip found in the repository root"
-            exit 1
-          fi
-          echo "Using $zip_file"
-          rm -rf /tmp/pz
-          mkdir -p /tmp/pz/x
-          cp "$zip_file" /tmp/pz/project.zip
-          unzip -q /tmp/pz/project.zip -d /tmp/pz/x
-          src=/tmp/pz/x
-          if [ ! -f "$src/settings.gradle.kts" ]; then
-            count=$(find "$src" -mindepth 1 -maxdepth 1 | wc -l)
-            only=$(find "$src" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-            if [ "$count" -eq 1 ] && [ -n "$only" ]; then
-              src="$only"
-            fi
-          fi
-          if [ ! -f "$src/settings.gradle.kts" ]; then
-            echo "settings.gradle.kts was not found in the ZIP"
-            exit 1
-          fi
-          rm -rf "$src/.git" "$src/.github" "$src/signing"
-          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name signing ! -name '*.zip' -exec rm -rf {} +
-          cp -a "$src"/. .
-          ls -la
+      - name: Take the sources from a ZIP when there is a newer one
+        run: bash .github/zip.sh
 
       - name: Put the PC program into the app
         uses: actions/download-artifact@v4
@@ -163,14 +105,14 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build release APK
-        run: gradle --no-daemon --stacktrace assembleRelease
+      - name: Keep the Android of the tests
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1-sdk34
 
-      - name: Check that the APK contains the PC program
-        shell: bash
-        run: |
-          set -euo pipefail
-          unzip -l app/build/outputs/apk/release/*.apk | grep 'assets/pc/PultServer.exe'
+      - name: Build release APK
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
 
       # Kalit repoda shifrlangan (signing/kalit.p12.gpg), paroli faqat KALIT secret'ida.
       # Secret bo'lmasa, build faqat sinov uchun: telefondagi ilova ustiga o'rnatilmaydi.
@@ -192,22 +134,41 @@ jobs:
           done
           echo "tayyor=1" >> "$GITHUB_OUTPUT"
 
+      - name: Name the APK and describe it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/PultSichqoncha.apk
+          unzip -l dist/PultSichqoncha.apk | grep 'assets/pc/PultServer.exe'
+          python3 tools/release_info.py dist/PultSichqoncha.apk app/build/outputs/apk/release/output-metadata.json dist
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: apk${{ steps.imzo.outputs.belgi }}
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            dist/PultSichqoncha.apk
+            dist/version.json
           if-no-files-found: error
 
       - name: Unit tests
-        id: unit
-        continue-on-error: true
-        run: gradle --no-daemon test
+        run: gradle --no-daemon --continue :core:engine:test :app:testDebugUnitTest
 
       - name: Lint
-        id: lint
-        continue-on-error: true
         run: gradle --no-daemon :app:lintDebug
+
+      - name: Pretend TVs for the emulator
+        run: |
+          mkdir -p tvs
+          jar cf tvs/tvs.jar -C core/engine/build/classes/kotlin/main . -C core/engine/build/classes/kotlin/test .
+          cp $(find ~/.gradle/caches/modules-2 -name 'kotlin-stdlib-2.1.0.jar' | head -n 1) tvs/
+
+      - name: Upload the pretend TVs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvs
+          path: tvs/*.jar
 
       - name: Upload reports
         if: always()
@@ -217,8 +178,60 @@ jobs:
           path: |
             **/build/reports/**
             **/build/test-results/**
-          if-no-files-found: warn
+            app/build/screens/**
+          if-no-files-found: ignore
 
-      - name: Fail if tests or lint failed
-        if: steps.unit.outcome == 'failure' || steps.lint.outcome == 'failure'
-        run: exit 1
+      # Hammaga chiqarish: faqat main'da, haqiqiy kalit bilan va testlar o'tgandan keyin
+      - name: Publish Release
+        if: steps.imzo.outputs.tayyor == '1' && github.ref_name == github.event.repository.default_branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=$(python3 -c "import json; print(json.load(open('dist/version.json'))['versionName'])")
+          gh release create "v$name" dist/PultSichqoncha.apk dist/version.json \
+            --title "Pult Sichqoncha $name" --notes-file dist/notes.md --target "$GITHUB_SHA" --latest
+
+  # Yangi versiyani haqiqiy Android'da (emulyator) odamdek ishlatib ko'radi; main'da takrorlanmaydi
+  emulator:
+    needs: build
+    if: ${{ github.ref_name != github.event.repository.default_branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, target: google_apis, arch: x86_64, old: 51419084952 }
+          - { api: 28, target: google_apis, arch: x86_64, old: '' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old
+          gh run download "$GITHUB_RUN_ID" -n apk -D apk || gh run download "$GITHUB_RUN_ID" -n apk-SINOV -D apk
+          gh run download "$GITHUB_RUN_ID" -n PultServer-exe -D exe
+          gh run download "$GITHUB_RUN_ID" -n tvs -D tvs
+          if [ -n "${{ matrix.old }}" ]; then gh run download "${{ matrix.old }}" -n apk -D old || true; fi
+          find apk old exe tvs -type f
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: pixel_5
+          disable-animations: true
+          script: python3 .github/ci/emu.py
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-${{ matrix.api }}
+          path: ciout/**

@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- umumiy -->
+    <string name="app_name">Pult Sichqoncha</string>
+    <string name="add">Qo\'shish</string>
+    <string name="again">Qayta urinish</string>
+    <string name="back">Orqaga</string>
+    <string name="cancel">Bekor qilish</string>
+    <string name="change">O\'zgartirish</string>
+    <string name="change_named">%1$s: o\'zgartirish</string>
+    <string name="close">Yopish</string>
+    <string name="connect">Ulash</string>
+    <string name="open">Ochish</string>
+    <string name="remove">Olib tashlash</string>
+    <string name="remove_named">%1$s: olib tashlash</string>
+    <string name="removed_named">%1$s olib tashlandi</string>
+    <string name="save">Saqlash</string>
+    <string name="settings">Sozlamalar</string>
+    <string name="undo">Qaytarish</string>
+    <string name="volume">Ovoz</string>
+    <string name="percent">%1$d%%</string>
+    <string name="searching">Qidirilmoqda…</string>
+    <string name="search_again">Qayta qidirish</string>
+    <string name="this_phone">Telefon</string>
+    <string name="unknown_computer">Qurilma</string>
+    <!-- bosh sahifa -->
+    <string name="devices">Qurilmalar</string>
+    <string name="device_name">Nomi</string>
+    <string name="add_device">Qurilma qo\'shish</string>
+    <string name="other_device">Boshqa qurilma</string>
+    <string name="forget_device">Ro\'yxatdan olib tashlash</string>
+    <string name="strip_nothing">Qurilma tanlang</string>
+    <string name="strip_switch">Ulanish</string>
+    <string name="link_on">Ulangan</string>
+    <string name="link_on_battery">Ulangan, batareya %1$d%%</string>
+    <string name="link_coming">Ulanmoqda…</string>
+    <string name="link_waiting">Kompyuter kutilmoqda</string>
+    <string name="link_off">Ulanmagan</string>
+    <string name="sec_mouse">Sichqon</string>
+    <string name="sec_tv">Pult</string>
+    <string name="sec_type">Yozish</string>
+    <string name="sec_media">Ijro</string>
+    <string name="sec_screen">Ekran</string>
+    <string name="sec_apps">Ilovalar</string>
+    <string name="sec_more">Yana</string>
+    <string name="welcome_title">Nimani boshqaramiz?</string>
+    <string name="welcome_text">Telefon pult, sichqoncha va klaviatura bo\'ladi</string>
+    <!-- qurilma turlari -->
+    <string name="kind_pc">Kompyuter</string>
+    <string name="kind_bluetooth">Bluetooth</string>
+    <string name="kind_android_tv">Android TV</string>
+    <string name="kind_samsung">Samsung televizor</string>
+    <string name="kind_lg">LG televizor</string>
+    <string name="add_pc">Kompyuter</string>
+    <string name="add_pc_note">Ekranini ko\'rish, fayl, ovoz va o\'chirish ham bo\'ladi</string>
+    <string name="add_tv">Televizor</string>
+    <string name="add_tv_note">Android TV, Samsung va LG, Wi-Fi orqali</string>
+    <string name="add_bt">Bluetooth sichqoncha</string>
+    <string name="add_bt_note">Dastur kerak emas: kompyuter, planshet yoki televizor</string>
+    <!-- qayta ulanish -->
+    <string name="reconnect">Qayta ulash</string>
+    <string name="reconnect_busy">Ulanmoqda…</string>
+    <string name="reconnect_pc">Kompyuter yoqilgan, dastur ochiq va Wi-Fi bitta bo\'lsin</string>
+    <string name="reconnect_pc_code">Kompyuterdagi dastur almashgan. Uni qaytadan yuboring.</string>
+    <string name="reconnect_pc_old">Kompyuterdagi dastur eski. Yangisini yuboring.</string>
+    <string name="reconnect_bt">Qurilmaning Bluetooth\'i yoqilgan va yaqinda bo\'lsin</string>
+    <string name="reconnect_tv">Televizor yoqilgan va telefon bilan bitta Wi-Fi\'da bo\'lsin</string>
+    <string name="reconnect_tv_pair">Televizor bu telefonni unutgan. Qaytadan ulang.</string>
+    <string name="tv_pair_again">Qaytadan ulash</string>
+    <string name="wake_pc">Kompyuterni yoqish</string>
+    <string name="wake_tv">Televizorni yoqish</string>
+    <!-- sichqoncha -->
+    <string name="mouse_hint">Barmoqni shu yerda suring</string>
+    <string name="mouse_hint_tv">O\'qni shu yerda yurgizing</string>
+    <string name="btn_left">Chap</string>
+    <string name="btn_right">O\'ng</string>
+    <string name="wheel">G\'ildirak</string>
+    <string name="air_hold">Ushlab turib, telefonni qimirlating</string>
+    <string name="air_short">Havo</string>
+    <string name="quick_change">Bu tugma nima qilsin?</string>
+    <!-- yozish -->
+    <string name="typing_hint">Shu yerga yozing</string>
+    <string name="typing_tv_hint">Televizorda yozuv maydoni ochiq bo\'lsin</string>
+    <string name="typing_show">Klaviatura</string>
+    <string name="typing_hide">Klaviaturani yopish</string>
+    <string name="typing_clear">Tozalash</string>
+    <string name="typing_skipped">%1$d ta belgi yozilmadi: Bluetooth\'da faqat inglizcha harflar bo\'ladi</string>
+    <string name="voice_say">Ovoz bilan yozish</string>
+    <string name="voice_prompt">Gapiring</string>
+    <string name="voice_missing">Ovoz bilan yozish bu telefonda yo\'q</string>
+    <string name="voice_uz">O\'zbekcha</string>
+    <string name="voice_ru">Ruscha</string>
+    <string name="voice_en">Inglizcha</string>
+    <string name="group_main">Asosiy</string>
+    <string name="group_edit">Tahrir</string>
+    <string name="group_numbers">Raqam</string>
+    <string name="group_browser">Brauzer</string>
+    <string name="group_function">F1-F12</string>
+    <string name="k_address">Manzil qatori</string>
+    <string name="k_alt_tab">Boshqa oyna</string>
+    <string name="k_backspace">Oxirgisini o\'chirish</string>
+    <string name="k_caps">Caps</string>
+    <string name="k_close">Yopish</string>
+    <string name="k_close_tab">Varaqni yopish</string>
+    <string name="k_copy">Nusxa</string>
+    <string name="k_cut">Kesish</string>
+    <string name="k_delete">Delete</string>
+    <string name="k_desktop">Ish stoli</string>
+    <string name="k_down">Pastga</string>
+    <string name="k_end">End</string>
+    <string name="k_enter">Enter</string>
+    <string name="k_esc">Esc</string>
+    <string name="k_find">Qidirish</string>
+    <string name="k_full">To\'liq ekran</string>
+    <string name="k_home">Home</string>
+    <string name="k_language">Til</string>
+    <string name="k_language_short">Til</string>
+    <string name="k_left">Chapga</string>
+    <string name="k_menu">Menyu</string>
+    <string name="k_mute">Ovozsiz</string>
+    <string name="k_new_tab">Yangi varaq</string>
+    <string name="k_next_tab">Keyingi varaq</string>
+    <string name="k_page_back">Orqaga</string>
+    <string name="k_page_down">PgDn</string>
+    <string name="k_page_forward">Oldinga</string>
+    <string name="k_page_up">PgUp</string>
+    <string name="k_paste">Qo\'yish</string>
+    <string name="k_play">Pauza</string>
+    <string name="k_print">PrtSc</string>
+    <string name="k_printer">Chop etish</string>
+    <string name="k_redo">Takrorlash</string>
+    <string name="k_refresh">Yangilash</string>
+    <string name="k_reopen">Yopilgan varaq</string>
+    <string name="k_right">O\'ngga</string>
+    <string name="k_save">Saqlash</string>
+    <string name="k_screenshot">Ekran rasmi</string>
+    <string name="k_select_all">Hammasi</string>
+    <string name="k_space">Probel</string>
+    <string name="k_tab">Tab</string>
+    <string name="k_undo">Bekor qilish</string>
+    <string name="k_undo_short">Bekor</string>
+    <string name="k_up">Yuqoriga</string>
+    <string name="k_volume_down">Ovoz -</string>
+    <string name="k_volume_up">Ovoz +</string>
+    <string name="k_win">Win</string>
+    <string name="key_f" translatable="false">F</string>
+    <string name="n0" translatable="false">0</string>
+    <string name="n1" translatable="false">1</string>
+    <string name="n2" translatable="false">2</string>
+    <string name="n3" translatable="false">3</string>
+    <string name="n4" translatable="false">4</string>
+    <string name="n5" translatable="false">5</string>
+    <string name="n6" translatable="false">6</string>
+    <string name="n7" translatable="false">7</string>
+    <string name="n8" translatable="false">8</string>
+    <string name="n9" translatable="false">9</string>
+    <string name="n_comma" translatable="false">,</string>
+    <string name="n_dot" translatable="false">.</string>
+    <string name="n_minus" translatable="false">-</string>
+    <string name="n_plus" translatable="false">+</string>
+    <string name="f1" translatable="false">F1</string>
+    <string name="f2" translatable="false">F2</string>
+    <string name="f3" translatable="false">F3</string>
+    <string name="f4" translatable="false">F4</string>
+    <string name="f5" translatable="false">F5</string>
+    <string name="f6" translatable="false">F6</string>
+    <string name="f7" translatable="false">F7</string>
+    <string name="f8" translatable="false">F8</string>
+    <string name="f9" translatable="false">F9</string>
+    <string name="f10" translatable="false">F10</string>
+    <string name="f11" translatable="false">F11</string>
+    <string name="f12" translatable="false">F12</string>
+    <!-- ijro -->
+    <string name="player_video">Kino</string>
+    <string name="player_music">Musiqa</string>
+    <string name="p_back">Orqaga</string>
+    <string name="p_back_10">-10 s</string>
+    <string name="p_forward">Oldinga</string>
+    <string name="p_forward_10">+10 s</string>
+    <string name="p_previous">Oldingi</string>
+    <string name="p_next">Keyingi</string>
+    <string name="p_slower">Sekinroq</string>
+    <string name="p_faster">Tezroq</string>
+    <string name="p_full">To\'liq</string>
+    <string name="p_full_windows">Alt+Enter</string>
+    <string name="p_subtitles">Subtitr</string>
+    <string name="p_exit">Chiqish</string>
+    <string name="p_stop">To\'xtatish</string>
+    <string name="youtube_search">YouTube\'dan qidirish</string>
+    <string name="youtube_hint">Nima ko\'ramiz?</string>
+    <string name="youtube_go">Qidirish</string>
+    <!-- ekran -->
+    <string name="screen_type">Yozish</string>
+    <string name="screen_full">To\'liq ekran</string>
+    <string name="screen_exit_full">Kichraytirish</string>
+    <string name="screen_hint">O\'qni shu yerda yurgizing</string>
+    <string name="screen_loading">Ekran kelmoqda…</string>
+    <string name="screen_blocked">Windows hozir ekranni ko\'rsatmayapti. Kompyuter qulflangan bo\'lishi mumkin.</string>
+    <!-- televizor -->
+    <string name="tv_power">Yoqish yoki o\'chirish</string>
+    <string name="tv_input">Kirish (HDMI)</string>
+    <string name="tv_arrows">Tugmalar</string>
+    <string name="tv_swipe">Surish</string>
+    <string name="tv_swipe_hint">Suring: yo\'nalish. Tegining: OK.</string>
+    <string name="tv_back">Orqaga</string>
+    <string name="tv_home">Bosh</string>
+    <string name="tv_menu">Menyu</string>
+    <string name="tv_numbers">Raqamlar</string>
+    <string name="tv_channel_up">Keyingi kanal</string>
+    <string name="tv_channel_down">Oldingi kanal</string>
+    <string name="tv_guide">Kanallar ro\'yxati</string>
+    <string name="tv_red">Qizil</string>
+    <string name="tv_green">Yashil</string>
+    <string name="tv_yellow">Sariq</string>
+    <string name="tv_blue">Ko\'k</string>
+    <string name="apps_empty">Ilovalar ro\'yxati hali kelmadi</string>
+    <string name="apps_note">Yana bir ilova kerakmi? Uni televizorda bir marta oching, keyin shu yerda ham turadi.</string>
+    <string name="apps_site">Sayt ochish</string>
+    <string name="site_hint">Sayt manzili</string>
+    <string name="tv_searching">Televizor qidirilmoqda…</string>
+    <string name="tv_none">Televizor topilmadi. U yoqilgan va telefon bilan bitta Wi-Fi\'da bo\'lsin.</string>
+    <string name="tv_address">Televizor manzili (IP)</string>
+    <string name="tv_bluetooth_note">Wi-Fi\'siz televizor uchun</string>
+    <string name="tv_kinds">Android TV, Google TV, Samsung (2016-yildan) va LG webOS ishlaydi</string>
+    <string name="tv_connecting">%1$s ulanmoqda</string>
+    <string name="tv_allow">Televizor ekranida ruxsat bering</string>
+    <string name="tv_code">Televizor ekranidagi kodni yozing</string>
+    <string name="tv_wrong_code">Kod to\'g\'ri kelmadi. Televizordagi yangi kodni yozing.</string>
+    <string name="tv_refused">Televizor ruxsat bermadi. Qaytadan ulang va ekranida ruxsat bering.</string>
+    <string name="tv_unreachable">Televizor javob bermadi. U yoqilgan va Wi-Fi bitta bo\'lsin.</string>
+    <!-- yana -->
+    <string name="my_first">O\'z tugmangizni yasang</string>
+    <string name="my_hint">O\'zgartirish uchun tugmani bosib turing</string>
+    <string name="my_new">Yangi tugma</string>
+    <string name="my_change">Tugmani o\'zgartirish</string>
+    <string name="my_name">Nomi va belgisi</string>
+    <string name="my_usual_name">Tugmam</string>
+    <string name="my_sign">Belgi %1$d</string>
+    <string name="my_steps">Nima qiladi</string>
+    <string name="my_remove">Tugmani olib tashlash</string>
+    <string name="ready">Tayyorlaridan</string>
+    <string name="ready_film">Kino</string>
+    <string name="ready_lesson">Dars</string>
+    <string name="ready_music">Musiqa</string>
+    <string name="ready_leave">Ketyapman</string>
+    <string name="step_add">Qadam qo\'shish</string>
+    <string name="step_up">Yuqoriga</string>
+    <string name="step_open">Ochish</string>
+    <string name="step_open_what">Ochish: %1$s</string>
+    <string name="step_key">Tugma</string>
+    <string name="step_type">Yozish</string>
+    <string name="step_type_what">Yozish: %1$s</string>
+    <string name="step_type_hint">Yoziladigan matn</string>
+    <string name="step_other">Boshqa</string>
+    <string name="step_volume_what">Ovoz %1$d%%</string>
+    <string name="step_wait">Kutish</string>
+    <string name="step_wait_what">%1$d soniya kutish</string>
+    <string name="slides">Slayd</string>
+    <string name="slides_back">Oldingi</string>
+    <string name="slides_next">Keyingi</string>
+    <string name="slides_start">Boshidan</string>
+    <string name="slides_here">Shu joydan</string>
+    <string name="slides_end">Tugatish</string>
+    <string name="slides_laser">Lazer</string>
+    <string name="slides_laser_hint">Lazerni barmoq bilan yurgizing</string>
+    <string name="slides_black">Qora ekran</string>
+    <string name="slides_white">Oq ekran</string>
+    <string name="slides_clock_start">Boshlash</string>
+    <string name="slides_clock_reset">Nolga</string>
+    <string name="slides_no_limit">Cheksiz</string>
+    <string name="game">O\'yin</string>
+    <string name="game_look">Atrofga qarash</string>
+    <string name="programs">Dasturlar</string>
+    <string name="link_add">Sayt yoki dastur qo\'shish</string>
+    <string name="link_target">Sayt yoki dastur nomi</string>
+    <string name="link_name">Ko\'rinadigan nomi</string>
+    <string name="link_wrong">Bunday sayt yoki dastur nomi bo\'lmaydi</string>
+    <string name="open_browser">Brauzer</string>
+    <string name="open_youtube">YouTube</string>
+    <string name="open_telegram">Telegram</string>
+    <string name="open_explorer">Papkalar</string>
+    <string name="open_word">Word</string>
+    <string name="open_excel">Excel</string>
+    <string name="open_powerpoint">PowerPoint</string>
+    <string name="open_calc">Kalkulyator</string>
+    <string name="open_notepad">Bloknot</string>
+    <string name="open_taskmgr">Vazifalar</string>
+    <string name="open_settings">Sozlamalar</string>
+    <string name="open_camera">Kamera</string>
+    <string name="windows">Oynalar</string>
+    <string name="windows_empty">Ochiq oyna yo\'q</string>
+    <string name="windows_desktop">Ish stolini ko\'rsatish</string>
+    <string name="window_close">%1$s: oynani yopish</string>
+    <string name="clipboard">Nusxa</string>
+    <string name="clip_to_pc">Telefondan kompyuterga</string>
+    <string name="clip_to_phone">Kompyuterdan telefonga</string>
+    <string name="clip_sent">Kompyuterga yuborildi</string>
+    <string name="clip_received">Telefonga olindi: %1$s</string>
+    <string name="clip_empty">Kompyuterda nusxalangan matn yo\'q</string>
+    <string name="power">Quvvat</string>
+    <string name="power_lock">Qulflash</string>
+    <string name="power_screen">Ekran o\'chsin</string>
+    <string name="power_sleep">Uyqu</string>
+    <string name="power_restart">Qayta yoqish</string>
+    <string name="power_off">O\'chirish</string>
+    <string name="power_restart_question">Kompyuter qayta yoqilsinmi?</string>
+    <string name="power_off_question">Kompyuter o\'chirilsinmi?</string>
+    <string name="power_question_text">Saqlanmagan ish yo\'qolishi mumkin. Windows %1$d soniya kutadi.</string>
+    <string name="power_timer">Vaqtga qo\'yib o\'chirish</string>
+    <string name="power_timer_start">Vaqtni boshlash</string>
+    <string name="power_planned">Kompyuter %1$d daqiqadan keyin o\'chadi</string>
+    <string name="power_cancel">Bekor qilish</string>
+    <string name="power_minutes">%1$d daq.</string>
+    <string name="power_hours">%1$d soat</string>
+    <!-- fayllar -->
+    <string name="files">Fayllar</string>
+    <string name="files_pick">Fayl tanlash</string>
+    <string name="files_pick_more">Yana tanlash</string>
+    <string name="files_send">Yuborish</string>
+    <string name="files_send_open">Yuborib ochish</string>
+    <string name="files_cast">TV\'da ochish</string>
+    <string name="files_sent">Yuborildi</string>
+    <string name="files_failed">Yetib bormadi</string>
+    <string name="files_need_pc">Kompyuterga yuborish uchun avval unga ulaning</string>
+    <string name="files_received">Kelgan fayllar</string>
+    <string name="files_screens">Brauzer orqali</string>
+    <string name="files_screen_note">Har qanday kompyuter, televizor yoki telefon brauzerida ochiladi</string>
+    <string name="files_screen_open">Brauzerda shu manzilni oching</string>
+    <string name="files_page_on">Sahifani ochish</string>
+    <string name="files_page_off">Sahifani yopish</string>
+    <string name="files_qr">Boshqa telefon uchun QR</string>
+    <string name="files_unreadable">Faylni o\'qib bo\'lmadi</string>
+    <string name="files_no_picker">Fayl tanlash oynasi ochilmadi</string>
+    <string name="file_arrived">%1$s keldi</string>
+    <string name="share_cannot_start">Sahifa ochilmadi. Boshqa ilova band qilgan bo\'lishi mumkin.</string>
+    <string name="share_pin">So\'ralsa, PIN: %1$s</string>
+    <string name="visitor_title">Kimdir ulanmoqchi</string>
+    <string name="visitor_text">%1$s sahifani ochmoqchi</string>
+    <string name="visitor_note">Brauzerda ham shu raqam tursa, ruxsat bering</string>
+    <string name="visitor_allow">Ruxsat berish</string>
+    <string name="visitor_refuse">Rad etish</string>
+    <string name="cast">TV\'da ochish</string>
+    <string name="cast_where">Qaysi televizorda</string>
+    <string name="cast_what">Nimani</string>
+    <string name="cast_none">Televizor topilmadi. U yoqilgan va telefon bilan bitta Wi-Fi\'da bo\'lsin.</string>
+    <string name="cast_pick">Rasm, video yoki musiqa tanlash</string>
+    <string name="cast_play">Televizorda ochish</string>
+    <string name="cast_on">Televizorda: %1$s</string>
+    <string name="cast_failed">Televizor bu faylni ochmadi. Boshqa faylni sinab ko\'ring.</string>
+    <string name="cast_position">Joyi</string>
+    <!-- kompyuterni ulash -->
+    <string name="pc_step1">Bitta Wi-Fi\'ga ulang</string>
+    <string name="pc_step1_note">Kompyuter ham shu Wi-Fi\'da bo\'lsin</string>
+    <string name="pc_step2">Dasturni kompyuterga o\'tkazing</string>
+    <string name="pc_step3">Kompyuterda faylni oching</string>
+    <string name="pc_step3_note">Windows to\'xtatsa: «Подробнее», keyin «Выполнить в любом случае». Tarmoq so\'ralsa: «Разрешить доступ».</string>
+    <string name="pc_waiting">Kompyuter kutilmoqda, o\'zi ulanadi</string>
+    <string name="pc_sending">Kompyuterga yuklanmoqda</string>
+    <string name="pc_no_program">Ilova ichida kompyuter dasturi yo\'q. Ilovani qayta o\'rnating.</string>
+    <string name="pc_send_again">Dasturni yuborish</string>
+    <string name="way_telegram_note">O\'zingizga yuboring va kompyuterdagi Telegram\'da oching</string>
+    <string name="way_telegram_send">Telegram\'ga yuborish</string>
+    <string name="way_browser">Brauzer</string>
+    <string name="way_browser_note">Kompyuter brauzerida shu manzilni oching</string>
+    <string name="way_usb">Fleshka</string>
+    <string name="way_usb_note">Faylni saqlang, keyin kabel yoki fleshka bilan o\'tkazing</string>
+    <string name="way_usb_save">Faylni saqlash</string>
+    <string name="way_usb_saved">Saqlandi</string>
+    <string name="way_usb_failed">Saqlanmadi</string>
+    <string name="other_ways">Boshqa yo\'llar</string>
+    <string name="no_network">Telefon Wi-Fi\'ga ulanmagan</string>
+    <string name="open_wifi">Wi-Fi</string>
+    <string name="open_hotspot">Modem rejimi</string>
+    <string name="pc_by_code">Kod bilan ulash</string>
+    <string name="pc_by_code_note">Dastur ochiq, lekin o\'zi ulanmasa</string>
+    <string name="pc_code_note">Manzil va kod kompyuterdagi dastur oynasida yozilgan</string>
+    <string name="pc_address">Kompyuter manzili</string>
+    <string name="pc_code">6 xonali kod</string>
+    <string name="net_err_code">Kod noto\'g\'ri. Kompyuter ekranidagi 6 xonali kodni yozing.</string>
+    <string name="net_err_unreachable">Kompyuter javob bermadi. U yoqilgan, dastur ochiq va Wi-Fi bitta bo\'lsin.</string>
+    <string name="net_err_answer">Bu manzilda kompyuter dasturi yo\'q</string>
+    <string name="net_err_lost">Aloqa uzildi</string>
+    <string name="net_err_address">Manzil noto\'g\'ri. Namuna: 192.168.1.5</string>
+    <string name="pc_by_bluetooth">Dastur va Bluetooth</string>
+    <string name="pc_by_bluetooth_note">Wi-Fi bo\'lmasa</string>
+    <string name="btp_step1">Telefon va kompyuterni juftlang</string>
+    <string name="btp_step1_note">Windows: Параметры, Bluetooth и устройства, Добавить устройство</string>
+    <string name="btp_step2">Kompyuterda dasturni oching</string>
+    <string name="btp_step3">Dastur telefonni o\'zi topadi</string>
+    <!-- bluetooth sichqoncha -->
+    <string name="bt_step1">Telefon tayyor</string>
+    <string name="bt_step2">Telefonni ko\'rsating</string>
+    <string name="bt_step3">Qurilmada «%1$s» ni tanlang</string>
+    <string name="bt_step3_note">Windows: Параметры, Bluetooth и устройства, Добавить устройство, Bluetooth</string>
+    <string name="bt_permission">Ruxsat berish</string>
+    <string name="bt_switch_on">Bluetooth\'ni yoqish</string>
+    <string name="bt_starting">Tayyorlanmoqda…</string>
+    <string name="bt_show">Ko\'rsatish</string>
+    <string name="bt_visible">Telefon 3 daqiqa ko\'rinib turadi</string>
+    <string name="bt_off">Telefonda Bluetooth o\'chiq</string>
+    <string name="bt_none">Bu telefonda Bluetooth yo\'q</string>
+    <string name="bt_old">Bluetooth sichqoncha uchun Android 9 yoki yangisi kerak. Dastur bilan ulaning.</string>
+    <string name="bt_not_available">Bu telefon Bluetooth sichqoncha bo\'la olmaydi. Dastur bilan ulaning.</string>
+    <string name="bt_taken">Bluetooth sichqonchani boshqa ilova band qilgan. Uni yoping.</string>
+    <string name="bt_refused">Ulanmadi. O\'sha qurilmada telefonni Bluetooth ro\'yxatidan o\'chirib, qaytadan qo\'shing.</string>
+    <string name="bt_fix">Ulanmadi. O\'sha qurilmada telefonni Bluetooth ro\'yxatidan o\'chirib, 3-qadamni qaytaring.</string>
+    <string name="bt_settings">Bluetooth sozlamasi</string>
+    <string name="bt_paired">Tanish qurilmalar</string>
+    <string name="bt_unpair">%1$s: juftlikni o\'chirish</string>
+    <!-- sozlamalar -->
+    <string name="set_pointer">Sichqoncha</string>
+    <string name="set_speed">O\'q tezligi</string>
+    <string name="set_scroll">Surish tezligi</string>
+    <string name="set_tap">Tegib bosish</string>
+    <string name="set_gestures">Uch barmoq va kattalashtirish</string>
+    <string name="set_natural">Surish yo\'nalishi teskari</string>
+    <string name="set_acceleration">Tez surilsa, uzoqroq yuradi</string>
+    <string name="set_phone">Telefon</string>
+    <string name="set_phone_itself">Telefonniki</string>
+    <string name="set_volume_keys">Telefonning ovoz tugmalari</string>
+    <string name="set_theme">Ko\'rinish</string>
+    <string name="theme_phone">Telefondek</string>
+    <string name="theme_light">Yorug\'</string>
+    <string name="theme_dark">Qorong\'i</string>
+    <string name="set_haptics">Bosilganda titrash</string>
+    <string name="set_keep_on">Ekran o\'chib qolmasin</string>
+    <string name="set_auto">Oxirgi qurilmaga o\'zi ulansin</string>
+    <string name="set_computer">Kompyuter</string>
+    <string name="set_pc_start">Dastur Windows bilan ochilsin</string>
+    <string name="program_old">Kompyuterdagi dastur eski</string>
+    <string name="program_update">Dasturni yangilash</string>
+    <string name="program_sending">Dastur yuborilmoqda</string>
+    <string name="program_updated">Kompyuter dasturi yangilandi</string>
+    <string name="program_failed">Dastur yangilanmadi. Uni qaytadan yuboring.</string>
+    <string name="about">Ilova haqida</string>
+    <string name="version">Versiya %1$s</string>
+    <string name="news">Nima yangi</string>
+    <string name="news_ok">Tushunarli</string>
+    <string name="problem">Muammoni nusxalash</string>
+    <string name="problem_note">Oxirgi xato va versiya</string>
+    <string name="problem_copied">Nusxalandi, chatga qo\'ying</string>
+    <string name="update">Yangilash</string>
+    <string name="update_check">Yangilanishni tekshirish</string>
+    <string name="update_checking">Tekshirilmoqda…</string>
+    <string name="update_none">Eng yangi versiya turibdi</string>
+    <string name="update_available">%1$s versiya chiqdi</string>
+    <string name="update_loading">%1$s yuklanmoqda</string>
+    <string name="update_ready">%1$s versiya tayyor</string>
+    <string name="update_permission">Ochilgan oynada shu ilovaga ruxsat bering, keyin yana «Yangilash»ni bosing</string>
+    <string name="update_installing">O\'rnatilmoqda…</string>
+    <string name="update_no_network">Internet yo\'q. Keyinroq urinib ko\'ring.</string>
+    <string name="update_damaged">Fayl buzilib keldi. Qayta urinib ko\'ring.</string>
+    <string name="update_not_installed">O\'rnatilmadi. Qayta urinib ko\'ring.</string>
+    <string name="gestures">Barmoq harakatlari</string>
+    <string name="g_move">Bir barmoq: o\'qni yurgizish</string>
+    <string name="g_tap">Tegish: chap tugma</string>
+    <string name="g_two_tap">Ikki barmoq bilan tegish: o\'ng tugma</string>
+    <string name="g_scroll">Ikki barmoqni surish: sahifani surish</string>
+    <string name="g_drag">Tegib, darrov qaytib bosib suring: narsani tortish</string>
+    <string name="g_pinch">Ikki barmoqni ochish yoki yig\'ish: kattalashtirish</string>
+    <string name="g_three">Uch barmoq: yuqoriga hamma oyna, pastga ish stoli, yonga boshqa oyna</string>
+    <!-- bildirishnoma, vidjet, tezkor tugma -->
+    <string name="notif_channel">Ulanish</string>
+    <string name="notif_connected">%1$s ulangan</string>
+    <string name="notif_sharing">Fayl sahifasi ochiq</string>
+    <string name="notif_waiting">Ulanish kutilmoqda</string>
+    <string name="notif_stop">Uzish</string>
+    <string name="widget_name">Pult tugmalari</string>
+    <string name="widget_text">Ovoz, ijro va qulflash</string>
+    <string name="widget_add">Bosh ekranga tugmalar qo\'yish</string>
+    <string name="tile_name">Pult</string>
+    <!-- yangiliklar -->
+    <string-array name="news">
+        <item>Televizor pulti: Android TV, Samsung va LG Wi-Fi orqali boshqariladi</item>
+        <item>Telefondagi rasm, video va musiqa televizorda ochiladi</item>
+        <item>Mening tugmalarim: bitta bosishda bir nechta ish</item>
+        <item>Kompyuter ovozi foizda, ochiq oynalar ro\'yxati, kompyuter bilan aloqa shifrlangan</item>
+        <item>Bosh ekran uchun vidjet, bildirishnomada tugmalar</item>
+        <item>Ilova va kompyuter dasturi o\'zi yangilanadi</item>
+    </string-array>
+</resources>
