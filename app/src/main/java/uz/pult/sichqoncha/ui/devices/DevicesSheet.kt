@@ -109,12 +109,16 @@ fun DevicesSheet(vm: MainViewModel, open: Boolean, onClose: () -> Unit, onNaviga
     }
     Sheet(open && changed != null, { changing = null }, stringResource(R.string.change)) {
         val device = changed ?: return@Sheet
-        ChangeDevice(vm, device) { changing = null }
+        ChangeDevice(vm, device, { changing = null }) {
+            // Back to the remote: there the removal can be undone.
+            changing = null
+            onClose()
+        }
     }
 }
 
 @Composable
-private fun ChangeDevice(vm: MainViewModel, device: Device, onDone: () -> Unit) {
+private fun ChangeDevice(vm: MainViewModel, device: Device, onDone: () -> Unit, onForgotten: () -> Unit) {
     var name by rememberSaveable(device.id) { mutableStateOf(device.name) }
     // Computers are recognised by their own name, so only other devices can get a new one.
     if (device.kind != DeviceKind.PC) {
@@ -130,7 +134,7 @@ private fun ChangeDevice(vm: MainViewModel, device: Device, onDone: () -> Unit) 
     }, Modifier.fillMaxWidth(), icon = R.drawable.ic_wake)
     WordKey(stringResource(R.string.forget_device), {
         vm.forget(device)
-        onDone()
+        onForgotten()
     }, Modifier.fillMaxWidth(), KeyKind.DANGER, R.drawable.ic_trash)
 }
 

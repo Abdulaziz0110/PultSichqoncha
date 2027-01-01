@@ -78,7 +78,7 @@ val LightLook = Look(
 
 val DarkLook = Look(
     dark = true,
-    strip = Color(0xFFF2620D), onStrip = Ink, stripDeep = Color(0xFFD04E00),
+    strip = Color(0xFFF2620D), onStrip = Ink, stripDeep = Color(0xFFDE5600),
     body = Color(0xFF0E1012), ink = Color(0xFFF0F2F4), muted = Color(0xFFA9B1B9), line = Color(0xFF30363C),
     key = Color(0xFF2B3036), keyEdge = Color(0xFF15181B),
     mat = Color(0xFF191C1F), matDot = Color(0xFF363C43), matEdge = Color(0xFF2B3036), onMat = Color(0xFFF0F2F4), onMatMuted = Color(0xFFA9B1B9),

@@ -36,6 +36,7 @@ abstract class Pictures(private val folder: String, private val fontScale: Float
 
     @After
     fun stop() {
+        rule.runOnUiThread { phone.app.hub.stopAll() }
         computer?.stop()
         tvs?.stop()
     }
@@ -298,6 +299,7 @@ class SidewaysPictures {
 
     @After
     fun stop() {
+        rule.runOnUiThread { phone.app.hub.stopAll() }
         computer?.stop()
     }
 

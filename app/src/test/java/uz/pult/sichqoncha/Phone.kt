@@ -69,6 +69,17 @@ open class Helper(command: List<String>) {
 
     fun saw(text: String, seconds: Long = 15): Boolean = line(text, seconds) != null
 
+    /** Takes what was printed meanwhile, without waiting. */
+    fun take(): List<String> {
+        while (true) seen.add(log.poll() ?: return seen)
+    }
+
+    /** Forgets what was printed so far. */
+    fun forget() {
+        while (log.poll(60, TimeUnit.MILLISECONDS) != null) Unit
+        seen.clear()
+    }
+
     fun say(text: String) = process.outputStream.let {
         it.write((text + "\n").toByteArray())
         it.flush()
