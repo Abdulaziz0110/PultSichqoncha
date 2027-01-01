@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pult Sichqoncha</title>
+<style>*{box-sizing:border-box}body{margin:0;font:18px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f4f9;color:#1b2033}header{background:#151b3d;color:#fff;padding:20px 16px}header div,main{max-width:720px;margin:0 auto}h1{font-size:24px;margin:0}main{padding:20px 16px}h2{font-size:20px;margin:0 0 10px}section{background:#fff;border-radius:18px;padding:22px;margin:0 0 14px}p{margin:8px 0}.soft{color:#545a74;font-size:16px}.hide{display:none}.btn{display:inline-block;background:#3446b8;color:#fff;border:0;border-radius:12px;padding:15px 24px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.btn:hover,.btn:focus{background:#28389b}.btn:focus-visible{outline:3px solid #ffb52e;outline-offset:2px}ol{margin:16px 0 0;padding-left:24px}ol li{padding:4px 0}.err{color:#b3261e;font-weight:600}.files{list-style:none;margin:0;padding:0}.files li{display:flex;align-items:center;padding:10px 0;border-top:1px solid #e5e8f2}.files li:first-child{border-top:0}.name{flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word;color:#3446b8}.files span{color:#545a74;font-size:15px;margin:0 12px;white-space:nowrap}.get{font-size:24px;text-decoration:none;color:#3446b8;padding:4px 10px}progress{width:100%;height:14px;margin-top:12px}input[type=file]{font:inherit;max-width:100%;margin-bottom:14px;display:block}</style></head>
+<body><header><div><h1>Pult Sichqoncha</h1></div></header><main>
+<section class="{{PROGRAM}}"><h2>Kompyuterni telefondan boshqarish</h2>
+<a class="btn" href="/pc">Dasturni yuklab olish</a>
+<ol><li>Yuklangan <b>PultServer</b> faylini oching. Nomini o'zgartirmang: telefonning kodi va manzili shu nomda.</li>
+<li>Windows ko'k oyna chiqarsa: "Batafsil" (More info), keyin "Baribir ishga tushirish" (Run anyway).</li>
+<li>Dastur telefonga o'zi ulanadi.</li></ol></section>
+<section><h2>Telefondagi fayllar</h2><p class="soft {{EMPTY}}">Telefonda "Fayllar" bo'limida fayl tanlang va bu sahifani yangilang.</p>
+<ul class="files">{{FILES}}</ul></section>
+<section><h2>Telefonga fayl yuborish</h2>
+<input id="file" type="file" multiple aria-label="Fayl tanlash"><button class="btn" id="send" type="button">Yuborish</button>
+<progress id="bar" class="hide" max="100" value="0"></progress><p id="msg" role="status"></p></section>
+</main>
+<script>
+(function(){
+var input=document.getElementById('file'),button=document.getElementById('send'),bar=document.getElementById('bar'),msg=document.getElementById('msg');
+function say(text,bad){msg.textContent=text;msg.className=bad?'err':'';}
+function send(files,i){
+  if(i>=files.length){button.disabled=false;bar.className='hide';input.value='';say('Yuborildi: '+files.length+' ta fayl. Telefonda Downloads/Pult papkasiga saqlandi.');return;}
+  var x=new XMLHttpRequest(),f=files[i];
+  x.open('POST','/upload?name='+encodeURIComponent(f.name));
+  x.setRequestHeader('X-Pult','1');
+  x.upload.onprogress=function(e){if(e.lengthComputable){bar.value=e.total?e.loaded*100/e.total:100;}};
+  x.onload=function(){if(x.status===200){send(files,i+1);}else{fail(f);}};
+  x.onerror=function(){fail(f);};
+  bar.className='';bar.value=0;say('Yuborilmoqda: '+f.name);x.send(f);
+}
+function fail(f){button.disabled=false;bar.className='hide';say('Yuborilmadi: '+f.name+'. Telefonda fayl ulashish yoqilganini tekshiring.',true);}
+button.onclick=function(){if(!input.files||!input.files.length){say('Avval fayl tanlang.',true);return;}button.disabled=true;send(Array.prototype.slice.call(input.files),0);};
+})();
+</script></body></html>
