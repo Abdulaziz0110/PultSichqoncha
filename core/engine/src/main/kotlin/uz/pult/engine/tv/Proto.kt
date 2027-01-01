@@ -94,7 +94,7 @@ class ProtoMessage private constructor(private val numbers: Map<Int, Long>, priv
 }
 
 /** Messages on the wire: length as a varint, then the message. */
-internal object ProtoStream {
+object ProtoStream {
     private const val MAX_MESSAGE = 1 shl 20
 
     fun write(output: OutputStream, message: ByteArray) {

@@ -1,25 +1,33 @@
 package uz.pult.sichqoncha.ui.devices
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +57,7 @@ import uz.pult.sichqoncha.ui.look.Field
 import uz.pult.sichqoncha.ui.look.KeyKind
 import uz.pult.sichqoncha.ui.look.Line
 import uz.pult.sichqoncha.ui.look.LocalLook
+import uz.pult.sichqoncha.ui.look.LocalOnPlate
 import uz.pult.sichqoncha.ui.look.MainKey
 import uz.pult.sichqoncha.ui.look.Page
 import uz.pult.sichqoncha.ui.look.Shapes
@@ -56,6 +66,7 @@ import uz.pult.sichqoncha.ui.look.Sign
 import uz.pult.sichqoncha.ui.look.SignKey
 import uz.pult.sichqoncha.ui.look.WordKey
 import uz.pult.sichqoncha.ui.look.Words
+import uz.pult.sichqoncha.ui.remote.WithoutDevice
 
 fun iconOf(kind: DeviceKind): Int = when (kind) {
     DeviceKind.PC -> R.drawable.ic_laptop
@@ -113,7 +124,7 @@ private fun ChangeDevice(vm: MainViewModel, device: Device, onDone: () -> Unit) 
             onDone()
         }, enabled = name.isNotBlank() && name != device.name)
     } else Text(device.name, color = LocalLook.current.ink, style = Words.name)
-    if (device.canWake) WordKey(stringResource(R.string.wake), {
+    if (device.canWake) WordKey(stringResource(if (device.kind == DeviceKind.PC) R.string.wake_pc else R.string.wake_tv), {
         vm.wake(device)
         onDone()
     }, Modifier.fillMaxWidth(), icon = R.drawable.ic_wake)
@@ -138,7 +149,33 @@ fun AddPage(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
         return
     }
     val look = LocalLook.current
-    Column(
+    val title: @Composable ColumnScope.() -> Unit = {
+        LoosePlug(Modifier.fillMaxWidth().weight(1f))
+        Text(stringResource(R.string.welcome_title), color = look.onStrip, style = Words.title.copy(fontSize = Words.code.fontSize, lineHeight = Words.code.lineHeight))
+        Text(stringResource(R.string.welcome_text), color = look.onStrip, style = Words.body)
+        Spacer(Modifier.height(4.dp))
+    }
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) Row(Modifier.fillMaxSize().background(look.body)) {
+        Column(
+            Modifier
+                .weight(0.8f)
+                .fillMaxHeight()
+                .background(look.strip, RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom), content = title
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+        ) {
+            choices()
+            WithoutDevice(onNavigate)
+        }
+    } else Column(
         Modifier
             .fillMaxSize()
             .background(look.body)
@@ -150,21 +187,18 @@ fun AddPage(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
                 .background(look.strip, Shapes.strip)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 22.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
-        ) {
-            LoosePlug(Modifier.fillMaxWidth().weight(1f))
-            Text(stringResource(R.string.welcome_title), color = look.onStrip, style = Words.title.copy(fontSize = Words.code.fontSize, lineHeight = Words.code.lineHeight))
-            Text(stringResource(R.string.welcome_text), color = look.onStrip, style = Words.body)
-            Spacer(Modifier.height(4.dp))
-        }
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom), content = title
+        )
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .widthIn(max = 620.dp)
                 .align(Alignment.CenterHorizontally)
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp)
-        ) { choices() }
+                .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            choices()
+            WithoutDevice(onNavigate)
+        }
     }
 }
 
@@ -176,6 +210,8 @@ private fun LoosePlug(modifier: Modifier) {
         val w = size.width
         val h = size.height
         val unit = minOf(w / 320f, h / 190f)
+        // A phone held sideways has no room for it.
+        if (h < 90.dp.toPx()) return@drawBehind
         val cy = h * 0.52f
         val dark = look.onStrip
         // The socket waits at the right, the plug comes from the left.
@@ -188,7 +224,7 @@ private fun LoosePlug(modifier: Modifier) {
         drawRoundRect(dark, Offset(x, cy - 33f * unit), androidx.compose.ui.geometry.Size(54f * unit, 66f * unit), androidx.compose.ui.geometry.CornerRadius(14f * unit))
         val cord = Path().apply {
             moveTo(x + 4f * unit, cy)
-            cubicTo(x - 60f * unit, cy, x - 40f * unit, cy + 62f * unit, -20f, cy + 30f * unit)
+            cubicTo(x - 60f * unit, cy, x - 40f * unit, cy + 62f * unit, -40.dp.toPx(), cy + 30f * unit)
         }
         drawPath(cord, dark, style = Stroke(13f * unit, cap = StrokeCap.Round))
     })
@@ -217,7 +253,7 @@ fun StepPlate(number: Int, title: String, done: Boolean = false, active: Boolean
             Spacer(Modifier.size(12.dp))
             Text(title, color = if (active || done) look.ink else look.muted, style = Words.name)
         }
-        content()
+        CompositionLocalProvider(LocalOnPlate provides true) { content() }
     }
 }
 

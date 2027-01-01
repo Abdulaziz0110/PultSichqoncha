@@ -70,6 +70,8 @@ import uz.pult.sichqoncha.ui.MainViewModel
 import uz.pult.sichqoncha.ui.Routes
 import uz.pult.sichqoncha.ui.devices.DevicesSheet
 import uz.pult.sichqoncha.ui.devices.iconOf
+import uz.pult.sichqoncha.ui.look.Cells
+import uz.pult.sichqoncha.ui.look.Fit
 import uz.pult.sichqoncha.ui.look.Key
 import uz.pult.sichqoncha.ui.look.KeyKind
 import uz.pult.sichqoncha.ui.look.LocalLook
@@ -79,6 +81,7 @@ import uz.pult.sichqoncha.ui.look.Sign
 import uz.pult.sichqoncha.ui.look.SignKey
 import uz.pult.sichqoncha.ui.look.Socket
 import uz.pult.sichqoncha.ui.look.Strip
+import uz.pult.sichqoncha.ui.look.Tile
 import uz.pult.sichqoncha.ui.look.WordKey
 import uz.pult.sichqoncha.ui.look.Words
 
@@ -200,7 +203,7 @@ fun RemoteScreen(vm: MainViewModel, onNavigate: (String) -> Unit) {
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)
                 )
-                if (!writing) Deck(sections, section, choose)
+                if (link.connected && !writing) Deck(sections, section, choose)
             }
         }
         DevicesSheet(vm, listing, { listing = false }, onNavigate)
@@ -232,7 +235,7 @@ private fun Content(
         Section.TV -> TvSection(vm, modifier)
         Section.TYPE -> TypeSection(vm, modifier)
         Section.MEDIA -> MediaSection(vm, modifier)
-        Section.SCREEN -> ScreenSection(vm, onFull, modifier)
+        Section.SCREEN -> ScreenSection(vm, onFull, modifier, compact)
         Section.APPS -> AppsSection(vm, modifier)
         Section.MORE -> MoreSection(vm, onNavigate, modifier)
     }
@@ -276,12 +279,22 @@ private fun Reconnect(vm: MainViewModel, link: LinkState, device: Device?, onNav
                 vm.use(device.copy(pin = "", secret = ""))
                 onNavigate(Routes.ADD_TV)
             }, icon = R.drawable.ic_tv) else MainKey(stringResource(R.string.reconnect), { vm.use(device) }, icon = R.drawable.ic_restart)
-            if (device.canWake) WordKey(stringResource(R.string.wake), { vm.wake(device) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_wake)
+            if (device.canWake) WordKey(stringResource(if (kind == DeviceKind.PC) R.string.wake_pc else R.string.wake_tv), { vm.wake(device) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_wake)
             if (kind == DeviceKind.PC && (net.error == NetError.WRONG_CODE || net.error == NetError.OLD_PROGRAM)) WordKey(stringResource(R.string.pc_send_again), { onNavigate(Routes.ADD_PC) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_send)
         }
         if (busy) WordKey(stringResource(R.string.cancel), { vm.disconnect() }, Modifier.fillMaxWidth())
         WordKey(stringResource(R.string.other_device), onDevices, Modifier.fillMaxWidth(), icon = R.drawable.ic_plugs)
-        WordKey(stringResource(R.string.settings), { onNavigate(Routes.SETTINGS) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_settings)
+        WithoutDevice(onNavigate)
+    }
+}
+
+/** What works although nothing is connected. */
+@Composable
+fun WithoutDevice(onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
+    Cells(3, modifier) {
+        Tile(R.drawable.ic_files, stringResource(R.string.files), { onNavigate(Routes.FILES) }, minHeight = 74.dp)
+        Tile(R.drawable.ic_cast, stringResource(R.string.cast), { onNavigate(Routes.CAST) }, minHeight = 74.dp)
+        Tile(R.drawable.ic_settings, stringResource(R.string.settings), { onNavigate(Routes.SETTINGS) }, minHeight = 74.dp)
     }
 }
 
@@ -307,7 +320,7 @@ private fun Deck(sections: List<Section>, section: Section, onChoose: (Section) 
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Sign(item.icon, size = 25.dp)
-                Text(stringResource(item.title), style = Words.tiny, maxLines = 1)
+                Fit(stringResource(item.title), Words.tiny, Modifier.padding(horizontal = 2.dp))
             }
         }
     }

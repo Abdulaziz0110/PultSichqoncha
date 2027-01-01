@@ -13,16 +13,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +51,9 @@ import uz.pult.sichqoncha.ui.devices.BtProgramPage
 import uz.pult.sichqoncha.ui.devices.PcCodePage
 import uz.pult.sichqoncha.ui.files.CastPage
 import uz.pult.sichqoncha.ui.files.FilesPage
+import uz.pult.sichqoncha.ui.look.Flash
 import uz.pult.sichqoncha.ui.look.KeyKind
+import uz.pult.sichqoncha.ui.look.Layered
 import uz.pult.sichqoncha.ui.look.LocalLook
 import uz.pult.sichqoncha.ui.look.LocalTouch
 import uz.pult.sichqoncha.ui.look.Note
@@ -62,8 +70,6 @@ import uz.pult.sichqoncha.ui.remote.SlidesPage
 import uz.pult.sichqoncha.ui.settings.GesturesPage
 import uz.pult.sichqoncha.ui.settings.NewsSheet
 import uz.pult.sichqoncha.ui.settings.SettingsPage
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 object Routes {
     const val REMOTE = "remote"
@@ -147,7 +153,7 @@ fun PultAppContent(container: AppContainer, nav: NavHostController = rememberNav
     val vm: MainViewModel = viewModel(factory = MainActivity.factory(container))
     val settings by vm.settings.collectAsStateWithLifecycle()
     PultLook(settings.theme) {
-        CompositionLocalProvider(LocalTouch provides settings.haptics) { Pages(vm, nav) }
+        CompositionLocalProvider(LocalTouch provides settings.haptics) { Layered { Pages(vm, nav) } }
     }
 }
 
@@ -162,6 +168,7 @@ private fun Pages(vm: MainViewModel, nav: NavHostController) {
     val link by vm.link.collectAsStateWithLifecycle()
     val share by vm.shareState.collectAsStateWithLifecycle()
     val news by vm.news.due.collectAsStateWithLifecycle()
+    val removed by vm.removed.collectAsStateWithLifecycle()
     LaunchedEffect(openFiles) {
         if (openFiles) {
             go(Routes.FILES)
@@ -193,6 +200,13 @@ private fun Pages(vm: MainViewModel, nav: NavHostController) {
             composable(Routes.GESTURES) { GesturesPage(back) }
             composable(Routes.BUTTON) { entry -> ButtonPage(vm, entry.arguments?.getString("id").orEmpty(), back) }
         }
+        val gone = removed
+        Flash(
+            gone?.let { stringResource(R.string.removed_named, it.name) }, vm::removedSeen,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars), stringResource(R.string.undo), vm::undoRemoved
+        )
         VisitorSheet(share.visitors.firstOrNull(), vm::answerVisitor)
         NewsSheet(news && share.visitors.isEmpty()) { vm.news.seen() }
     }

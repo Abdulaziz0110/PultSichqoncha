@@ -2,8 +2,11 @@ package uz.pult.sichqoncha.ui.remote
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -32,15 +35,16 @@ import uz.pult.sichqoncha.data.Step
 import uz.pult.sichqoncha.ui.MainViewModel
 import uz.pult.sichqoncha.ui.look.Choice
 import uz.pult.sichqoncha.ui.look.Field
+import uz.pult.sichqoncha.ui.look.Fit
 import uz.pult.sichqoncha.ui.look.Grid
 import uz.pult.sichqoncha.ui.look.Heading
+import uz.pult.sichqoncha.ui.look.Key
 import uz.pult.sichqoncha.ui.look.KeyKind
 import uz.pult.sichqoncha.ui.look.Line
 import uz.pult.sichqoncha.ui.look.LocalLook
 import uz.pult.sichqoncha.ui.look.MainKey
 import uz.pult.sichqoncha.ui.look.Note
 import uz.pult.sichqoncha.ui.look.Page
-import uz.pult.sichqoncha.ui.look.Question
 import uz.pult.sichqoncha.ui.look.Sheet
 import uz.pult.sichqoncha.ui.look.SignKey
 import uz.pult.sichqoncha.ui.look.Slide
@@ -67,51 +71,47 @@ fun ButtonPage(vm: MainViewModel, id: String, onBack: () -> Unit) {
     var icon by rememberSaveable { mutableIntStateOf(old?.icon ?: 0) }
     val steps = remember { mutableStateListOf<Step>().apply { addAll(old?.steps.orEmpty()) } }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var asking by rememberSaveable { mutableStateOf(false) }
     val usual = stringResource(R.string.my_usual_name)
-    androidx.compose.foundation.layout.Box {
-        Page(stringResource(if (old == null) R.string.my_new else R.string.my_change), onBack) {
-            if (old == null && steps.isEmpty()) {
-                Heading(stringResource(R.string.ready))
-                Grid(READY, 2) { r ->
-                    val readyName = stringResource(r.name)
-                    Tile(BUTTON_ICONS[r.icon], readyName, {
-                        name = readyName
-                        icon = r.icon
-                        steps.addAll(r.steps)
-                    }, Modifier.weight(1f))
-                }
+    Page(stringResource(if (old == null) R.string.my_new else R.string.my_change), onBack) {
+        if (old == null && steps.isEmpty()) {
+            Heading(stringResource(R.string.ready))
+            Grid(READY, 2) { r ->
+                val readyName = stringResource(r.name)
+                Tile(BUTTON_ICONS[r.icon], readyName, {
+                    name = readyName
+                    icon = r.icon
+                    steps.addAll(r.steps)
+                }, Modifier)
             }
-            Heading(stringResource(R.string.my_steps))
-            steps.forEachIndexed { i, step ->
-                Line(describe(step), icon = signOf(step)) {
-                    if (i > 0) SignKey(R.drawable.ic_up, stringResource(R.string.step_up), { steps.add(i - 1, steps.removeAt(i)) }, Modifier.size(44.dp), size = 18.dp)
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
-                    SignKey(R.drawable.ic_trash, stringResource(R.string.remove), { steps.removeAt(i) }, Modifier.size(44.dp), size = 20.dp)
-                }
-            }
-            if (steps.size < MyButton.MAX_STEPS) WordKey(
-                stringResource(R.string.step_add), { adding = true }, Modifier.fillMaxWidth(), if (steps.isEmpty()) KeyKind.MAIN else KeyKind.PLAIN, R.drawable.ic_add, minHeight = 52.dp
-            )
-            if (steps.isNotEmpty()) {
-                Heading(stringResource(R.string.my_name))
-                Field(name, { name = it.take(24) }, usual, Modifier.fillMaxWidth())
-                Grid(BUTTON_ICONS.indices.toList(), 6) { i ->
-                    SignKey(BUTTON_ICONS[i], stringResource(R.string.my_sign, i + 1), { icon = i }, Modifier.weight(1f).height(50.dp), if (i == icon) KeyKind.MAIN else KeyKind.PLAIN)
-                }
-                MainKey(stringResource(R.string.save), {
-                    vm.saveButton(MyButton(old?.id ?: UUID.randomUUID().toString(), name.trim().ifBlank { usual }, icon, steps.toList()))
-                    onBack()
-                })
-            }
-            if (old != null) WordKey(stringResource(R.string.my_remove), { asking = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_trash)
         }
-        AddStep(adding, { adding = false }) { steps.add(it) }
-        Question(asking, stringResource(R.string.my_remove_question, old?.name.orEmpty()), stringResource(R.string.remove), {
-            old?.let { vm.removeButton(it) }
+        Heading(stringResource(R.string.my_steps))
+        steps.forEachIndexed { i, step ->
+            Line(describe(step), icon = signOf(step)) {
+                if (i > 0) SignKey(R.drawable.ic_up, stringResource(R.string.step_up), { steps.add(i - 1, steps.removeAt(i)) }, Modifier.size(44.dp), size = 18.dp)
+                Spacer(Modifier.size(6.dp))
+                SignKey(R.drawable.ic_trash, stringResource(R.string.remove), { steps.removeAt(i) }, Modifier.size(44.dp), size = 20.dp)
+            }
+        }
+        if (steps.size < MyButton.MAX_STEPS) WordKey(
+            stringResource(R.string.step_add), { adding = true }, Modifier.fillMaxWidth(), if (steps.isEmpty()) KeyKind.MAIN else KeyKind.PLAIN, R.drawable.ic_add, minHeight = 52.dp
+        )
+        if (steps.isNotEmpty()) {
+            Heading(stringResource(R.string.my_name))
+            Field(name, { name = it.take(24) }, usual, Modifier.fillMaxWidth())
+            Grid(BUTTON_ICONS.indices.toList(), 6) { i ->
+                SignKey(BUTTON_ICONS[i], stringResource(R.string.my_sign, i + 1), { icon = i }, Modifier.height(50.dp), if (i == icon) KeyKind.MAIN else KeyKind.PLAIN)
+            }
+            MainKey(stringResource(R.string.save), {
+                vm.saveButton(MyButton(old?.id ?: UUID.randomUUID().toString(), name.trim().ifBlank { usual }, icon, steps.toList()))
+                onBack()
+            })
+        }
+        if (old != null) WordKey(stringResource(R.string.my_remove), {
+            vm.removeButton(old)
             onBack()
-        }, { asking = false })
+        }, Modifier.fillMaxWidth(), icon = R.drawable.ic_trash)
     }
+    AddStep(adding, { adding = false }) { steps.add(it) }
 }
 
 private fun signOf(step: Step): Int = when (step) {
@@ -171,7 +171,9 @@ private fun AddStep(open: Boolean, onClose: () -> Unit, onAdd: (Step) -> Unit) {
                 MainKey(stringResource(R.string.add), { PcProtocol.normalizeTarget(text)?.let { add(Step.Open(it)) } ?: run { wrong = true } }, enabled = text.isNotBlank())
             }
             StepKind.KEY -> Grid(STEP_KEYS + STEP_MEDIA, 4) { face ->
-                WordKey(stringResource(face.name), { add(if (face.media) Step.Media(face.usage) else Step.Press(face.modifiers, face.usage)) }, Modifier.weight(1f), minHeight = 52.dp, style = Words.tiny)
+                Key({ add(if (face.media) Step.Media(face.usage) else Step.Press(face.modifiers, face.usage)) }, Modifier.heightIn(min = 54.dp)) {
+                    Fit(stringResource(face.name), Words.tiny, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), lines = 2)
+                }
             }
             StepKind.TYPE -> {
                 var text by rememberSaveable { mutableStateOf("") }
@@ -185,7 +187,7 @@ private fun AddStep(open: Boolean, onClose: () -> Unit, onAdd: (Step) -> Unit) {
                 Slide(level.toFloat(), { level = it.roundToInt() }, stringResource(R.string.volume), range = 0f..100f)
                 WordKey(stringResource(R.string.step_wait_what, seconds), { add(Step.Wait(seconds)) }, Modifier.fillMaxWidth(), KeyKind.MAIN, R.drawable.ic_wait)
                 Slide(seconds.toFloat(), { seconds = it.roundToInt().coerceAtLeast(1) }, stringResource(R.string.step_wait), range = 1f..MyButton.MAX_WAIT.toFloat())
-                Grid(STEP_POWER, 2) { (action, name) -> WordKey(stringResource(name), { add(Step.Power(action)) }, Modifier.weight(1f)) }
+                Grid(STEP_POWER, 2) { (action, name) -> WordKey(stringResource(name), { add(Step.Power(action)) }, Modifier) }
             }
         }
     }

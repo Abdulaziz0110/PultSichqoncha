@@ -33,6 +33,7 @@ import uz.pult.sichqoncha.data.QuickLink
 import uz.pult.sichqoncha.link.LinkKind
 import uz.pult.sichqoncha.ui.MainViewModel
 import uz.pult.sichqoncha.ui.Routes
+import uz.pult.sichqoncha.ui.look.Cells
 import uz.pult.sichqoncha.ui.look.Choice
 import uz.pult.sichqoncha.ui.look.Field
 import uz.pult.sichqoncha.ui.look.Flash
@@ -66,11 +67,12 @@ fun MoreSection(vm: MainViewModel, onNavigate: (String) -> Unit, modifier: Modif
     val tv = link.kind == LinkKind.TV
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!tv) {
-            Heading(stringResource(R.string.my_buttons), Modifier.padding(top = 0.dp))
-            Grid(buttons.map { it } + listOf(null), 3) { button ->
-                if (button == null) Tile(R.drawable.ic_add, stringResource(R.string.my_new), { onNavigate(Routes.button("new")) }, Modifier.weight(1f), KeyKind.DARK)
+            if (buttons.isEmpty()) WordKey(
+                stringResource(R.string.my_first), { onNavigate(Routes.button("new")) }, Modifier.fillMaxWidth(), KeyKind.DARK, R.drawable.ic_add, minHeight = 60.dp
+            ) else Grid(buttons.map { it } + listOf(null), 3) { button ->
+                if (button == null) Tile(R.drawable.ic_add, stringResource(R.string.my_new), { onNavigate(Routes.button("new")) }, Modifier, KeyKind.DARK)
                 else Tile(
-                    BUTTON_ICONS[button.icon.coerceIn(BUTTON_ICONS.indices)], button.name, { vm.run(button) }, Modifier.weight(1f), KeyKind.MAIN,
+                    BUTTON_ICONS[button.icon.coerceIn(BUTTON_ICONS.indices)], button.name, { vm.run(button) }, Modifier, KeyKind.MAIN,
                     onLongClick = { onNavigate(Routes.button(button.id)) }
                 )
             }
@@ -94,7 +96,7 @@ fun MoreSection(vm: MainViewModel, onNavigate: (String) -> Unit, modifier: Modif
             }
             add(Item(R.drawable.ic_settings, R.string.settings) { onNavigate(Routes.SETTINGS) })
         }
-        Grid(items, 3) { item -> Tile(item.icon, stringResource(item.name), item.open, Modifier.weight(1f)) }
+        Grid(items, 3) { item -> Tile(item.icon, stringResource(item.name), item.open, Modifier) }
     }
     WindowsSheet(vm, sheet == "windows") { sheet = "" }
     PowerSheet(vm, sheet == "power") { sheet = "" }
@@ -133,14 +135,14 @@ fun PowerSheet(vm: MainViewModel, open: Boolean, onClose: () -> Unit) {
     var minutes by rememberSaveable { mutableIntStateOf(30) }
     var planned by rememberSaveable { mutableIntStateOf(0) }
     Sheet(open && asking == null, onClose, stringResource(R.string.power)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(R.drawable.ic_lock, stringResource(R.string.power_lock), { vm.power(PowerAction.LOCK); onClose() }, Modifier.weight(1f))
-            if (info != null) Tile(R.drawable.ic_screen_off, stringResource(R.string.power_screen), { vm.power(PowerAction.SCREEN_OFF); onClose() }, Modifier.weight(1f))
-            Tile(R.drawable.ic_moon, stringResource(R.string.power_sleep), { vm.power(PowerAction.SLEEP); onClose() }, Modifier.weight(1f))
+        Cells(if (info != null) 3 else 2) {
+            Tile(R.drawable.ic_lock, stringResource(R.string.power_lock), { vm.power(PowerAction.LOCK); onClose() })
+            if (info != null) Tile(R.drawable.ic_screen_off, stringResource(R.string.power_screen), { vm.power(PowerAction.SCREEN_OFF); onClose() })
+            Tile(R.drawable.ic_moon, stringResource(R.string.power_sleep), { vm.power(PowerAction.SLEEP); onClose() })
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(R.drawable.ic_restart, stringResource(R.string.power_restart), { asking = PowerAction.RESTART }, Modifier.weight(1f))
-            Tile(R.drawable.ic_power, stringResource(R.string.power_off), { asking = PowerAction.SHUTDOWN }, Modifier.weight(1f), KeyKind.DANGER)
+        Cells(2) {
+            Tile(R.drawable.ic_restart, stringResource(R.string.power_restart), { asking = PowerAction.RESTART })
+            Tile(R.drawable.ic_power, stringResource(R.string.power_off), { asking = PowerAction.SHUTDOWN }, kind = KeyKind.DANGER)
         }
         Heading(stringResource(R.string.power_timer))
         Choice(TIMES.map { it to stringResource(if (it < 60) R.string.power_minutes else R.string.power_hours, if (it < 60) it else it / 60) }, minutes, { minutes = it })
@@ -186,13 +188,13 @@ private fun ClipboardSheet(vm: MainViewModel, open: Boolean, onClose: () -> Unit
         sent = false
     }
     Sheet(open, onClose, stringResource(R.string.clipboard)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Cells(2) {
             Tile(R.drawable.ic_laptop, stringResource(R.string.clip_to_pc), {
                 val text = manager.getText()?.text.orEmpty()
                 received = null
                 sent = text.isNotEmpty() && vm.sendClipboard(text)
-            }, Modifier.weight(1f), minHeight = 96.dp)
-            Tile(R.drawable.ic_phone, stringResource(R.string.clip_to_phone), { vm.requestClipboard() }, Modifier.weight(1f), minHeight = 96.dp)
+            }, minHeight = 96.dp)
+            Tile(R.drawable.ic_phone, stringResource(R.string.clip_to_phone), { vm.requestClipboard() }, minHeight = 96.dp)
         }
         val text = received
         when {
@@ -226,26 +228,14 @@ private val PROGRAMS = listOf(
 fun ProgramsPage(vm: MainViewModel, onBack: () -> Unit) {
     val links by vm.links.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
-    var removed by remember { mutableStateOf<QuickLink?>(null) }
-    androidx.compose.foundation.layout.Box {
-        Page(stringResource(R.string.programs), onBack) {
-            for (link in links) Line(link.name, icon = R.drawable.ic_link, note = link.target.removePrefix("https://"), onClick = { vm.open(link.target) }, iconOn = true) {
-                SignKey(R.drawable.ic_trash, stringResource(R.string.remove_named, link.name), {
-                    vm.removeLink(link)
-                    removed = link
-                }, Modifier.size(46.dp), size = 20.dp)
-            }
-            WordKey(stringResource(R.string.link_add), { adding = true }, Modifier.fillMaxWidth(), KeyKind.MAIN, R.drawable.ic_add, minHeight = 52.dp)
-            Grid(PROGRAMS, 3) { p -> Tile(p.icon, stringResource(p.name), { vm.open(p.target) }, Modifier.weight(1f)) }
+    Page(stringResource(R.string.programs), onBack) {
+        for (link in links) Line(link.name, icon = R.drawable.ic_link, note = link.target.removePrefix("https://"), onClick = { vm.open(link.target) }, iconOn = true) {
+            SignKey(R.drawable.ic_trash, stringResource(R.string.remove_named, link.name), { vm.removeLink(link) }, Modifier.size(46.dp), size = 20.dp)
         }
-        AddLink(vm, adding) { adding = false }
-        Flash(
-            removed?.let { stringResource(R.string.removed_named, it.name) }, { removed = null }, Modifier.align(Alignment.BottomCenter), stringResource(R.string.undo)
-        ) {
-            removed?.let { vm.restoreLink(it) }
-            removed = null
-        }
+        WordKey(stringResource(R.string.link_add), { adding = true }, Modifier.fillMaxWidth(), KeyKind.MAIN, R.drawable.ic_add, minHeight = 52.dp)
+        Grid(PROGRAMS, 3) { p -> Tile(p.icon, stringResource(p.name), { vm.open(p.target) }, Modifier) }
     }
+    AddLink(vm, adding) { adding = false }
 }
 
 @Composable

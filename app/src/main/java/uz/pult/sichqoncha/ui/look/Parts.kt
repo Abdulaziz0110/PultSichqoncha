@@ -45,13 +45,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -158,9 +165,8 @@ fun Plate(modifier: Modifier = Modifier, color: Color = LocalLook.current.key, p
             .clip(Shapes.key)
             .background(color)
             .padding(padding),
-        verticalArrangement = Arrangement.spacedBy(gap),
-        content = content
-    )
+        verticalArrangement = Arrangement.spacedBy(gap)
+    ) { CompositionLocalProvider(LocalOnPlate provides true) { content() } }
 }
 
 /** One line of a list. */
@@ -201,7 +207,7 @@ fun Line(
             if (note != null) Text(note, color = noteColor, style = Words.small, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.size(8.dp))
-        end()
+        CompositionLocalProvider(LocalOnPlate provides true) { end() }
     }
 }
 
@@ -372,7 +378,7 @@ fun Notice(text: String, tone: Tone = Tone.PLAIN, modifier: Modifier = Modifier,
             Spacer(Modifier.size(12.dp))
             Text(text, color = front, style = Words.body)
         }
-        content()
+        CompositionLocalProvider(LocalOnPlate provides true) { content() }
     }
 }
 
@@ -409,23 +415,60 @@ fun Field(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(hint, color = look.muted, style = style.copy(fontWeight = Words.body.fontWeight, letterSpacing = Words.body.letterSpacing), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(hint, color = look.muted, style = Words.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
-                end()
+                CompositionLocalProvider(LocalOnPlate provides true) { end() }
             }
         }
     )
 }
 
+/** One panel that lies over the whole window. */
+internal class Layer(val content: @Composable () -> Unit)
+
+/** Panels are drawn at the root of the window, wherever in the page they are written down. */
+@Stable
+class Layers {
+    internal val shown = mutableStateListOf<Layer>()
+}
+
+private val LocalLayers = staticCompositionLocalOf<Layers?> { null }
+
+/** The root of a window: [content], and over it the panels that are open. */
+@Composable
+fun Layered(content: @Composable () -> Unit) {
+    val layers = remember { Layers() }
+    CompositionLocalProvider(LocalLayers provides layers) {
+        Box(Modifier.fillMaxSize()) {
+            // While a panel is open, screen readers must not wander behind it.
+            Box(if (layers.shown.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) { content() }
+            for (layer in layers.shown) key(layer) { layer.content() }
+        }
+    }
+}
+
 /** A panel that comes up from below; everything else waits behind it. */
 @Composable
 fun Sheet(open: Boolean, onClose: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val look = LocalLook.current
     val state = remember { MutableTransitionState(false) }
     state.targetState = open
     if (!state.currentState && !state.targetState) return
-    BackHandler(enabled = open, onBack = onClose)
+    val layers = LocalLayers.current ?: return
+    val close by rememberUpdatedState(onClose)
+    val name by rememberUpdatedState(title)
+    val body by rememberUpdatedState(content)
+    DisposableEffect(layers) {
+        val layer = Layer { Panel(state, { close() }, name) { body() } }
+        layers.shown.add(layer)
+        onDispose { layers.shown.remove(layer) }
+    }
+}
+
+@Composable
+private fun Panel(state: MutableTransitionState<Boolean>, onClose: () -> Unit, title: String?, content: @Composable ColumnScope.() -> Unit) {
+    val look = LocalLook.current
+    BackHandler(enabled = state.targetState, onBack = onClose)
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(state, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
             Box(
@@ -441,7 +484,8 @@ fun Sheet(open: Boolean, onClose: () -> Unit, title: String? = null, content: @C
         ) {
             Column(
                 Modifier
-                    .padding(top = 48.dp)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 24.dp)
                     .widthIn(max = 620.dp)
                     .fillMaxWidth()
                     .clip(Shapes.sheet)

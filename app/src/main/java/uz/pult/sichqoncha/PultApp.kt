@@ -2,13 +2,15 @@ package uz.pult.sichqoncha
 
 import android.app.Application
 
-class PultApp : Application() {
+open class PultApp : Application() {
     lateinit var container: AppContainer
         private set
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        container = create()
         container.problems.watchCrashes()
     }
+
+    protected open fun create(): AppContainer = AppContainer(this)
 }

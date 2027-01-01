@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.net.URLEncoder
 import kotlin.math.roundToInt
@@ -44,8 +47,11 @@ import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.data.PlayerMode
 import uz.pult.sichqoncha.link.LinkKind
 import uz.pult.sichqoncha.ui.MainViewModel
+import uz.pult.sichqoncha.ui.look.Cells
 import uz.pult.sichqoncha.ui.look.Choice
 import uz.pult.sichqoncha.ui.look.Field
+import uz.pult.sichqoncha.ui.look.Fit
+import uz.pult.sichqoncha.ui.look.Grid
 import uz.pult.sichqoncha.ui.look.Key
 import uz.pult.sichqoncha.ui.look.KeyKind
 import uz.pult.sichqoncha.ui.look.LocalLook
@@ -106,10 +112,8 @@ fun MediaSection(vm: MainViewModel, modifier: Modifier = Modifier) {
             player.back.icon to player.back.name, player.forward.icon to player.forward.name,
             { player.back.press(vm) }, { player.play.press(vm) }, { player.forward.press(vm) }
         )
-        for (row in player.extra.chunked(3)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (face in row) CaptionKey(face.icon ?: R.drawable.ic_play, stringResource(face.name), { face.press(vm) }, Modifier.weight(1f))
-            }
+        if (player.extra.isNotEmpty()) Grid(player.extra, minOf(3, player.extra.size), gap = 10.dp) { face ->
+            CaptionKey(face.icon ?: R.drawable.ic_play, stringResource(face.name), { face.press(vm) })
         }
         if (settings.player == PlayerMode.YOUTUBE) WordKey(stringResource(R.string.youtube_search), { searching = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_search, minHeight = 52.dp)
         YoutubeSearch(searching, { searching = false }, vm)
@@ -154,37 +158,30 @@ fun VolumePlate(vm: MainViewModel, modifier: Modifier = Modifier) {
     }
     val level = if (onTv) tv.tv.volume?.let { it * 100 / maxOf(1, tv.tv.volumeMax) } else sound?.level
     val muted = if (onTv) tv.tv.muted else sound?.muted == true
-    val canSet = if (onTv) TvAbility.VOLUME_LEVEL in tv.abilities else sound != null
-    Plate(modifier, padding = 12.dp, gap = 4.dp) {
+    val canSet = if (onTv) TvAbility.VOLUME_LEVEL in tv.abilities else info?.hasVolume == true
+    Plate(modifier, padding = 10.dp) {
         val (shown, hold) = rememberHeld((level ?: 0).toFloat())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (level != null) {
-                Text(stringResource(R.string.percent, shown.roundToInt()), Modifier.weight(1f), color = if (muted) look.muted else look.ink, style = Words.number, maxLines = 1)
-            } else {
-                Text(stringResource(R.string.volume), Modifier.weight(1f), color = look.ink, style = Words.name)
-            }
             SignKey(
                 R.drawable.ic_mute, stringResource(R.string.k_mute), { if (onTv) vm.tvKey(TvKey.MUTE) else vm.toggleMute() },
-                Modifier.size(58.dp, 52.dp), if (muted) KeyKind.DANGER else KeyKind.DARK
+                Modifier.size(54.dp, 52.dp), if (muted) KeyKind.DANGER else KeyKind.DARK
             )
-            for ((icon, name, key) in listOf(Triple(R.drawable.ic_volume_down, R.string.k_volume_down, TvKey.VOLUME_DOWN), Triple(R.drawable.ic_volume_up, R.string.k_volume_up, TvKey.VOLUME_UP))) {
+            if (canSet) Slide(
+                shown, {
+                    hold(it)
+                    vm.setVolume(it.roundToInt())
+                }, stringResource(R.string.volume), Modifier.weight(1f), range = 0f..100f, onDone = { hold(null) }
+            ) else for ((icon, name, key) in listOf(Triple(R.drawable.ic_volume_down, R.string.k_volume_down, TvKey.VOLUME_DOWN), Triple(R.drawable.ic_volume_up, R.string.k_volume_up, TvKey.VOLUME_UP))) {
                 RepeatKey(
-                    {
-                        when {
-                            onTv -> vm.tvKey(key)
-                            sound != null -> vm.setVolume((((sound?.level ?: 0) + if (key == TvKey.VOLUME_UP) 2 else -2)).coerceIn(0, 100))
-                            else -> vm.media(if (key == TvKey.VOLUME_UP) ConsumerKeys.VOLUME_UP else ConsumerKeys.VOLUME_DOWN)
-                        }
-                    }, stringResource(name), Modifier.size(58.dp, 52.dp), KeyKind.DARK
-                ) { Sign(icon, size = 26.dp) }
+                    { if (onTv) vm.tvKey(key) else vm.media(if (key == TvKey.VOLUME_UP) ConsumerKeys.VOLUME_UP else ConsumerKeys.VOLUME_DOWN) },
+                    stringResource(name), Modifier.weight(1f).height(52.dp), KeyKind.DARK
+                ) { Sign(icon, size = 28.dp) }
             }
+            if (level != null) Text(
+                stringResource(R.string.percent, shown.roundToInt()), Modifier.widthIn(min = 74.dp), color = if (muted) look.muted else look.ink,
+                style = Words.code.copy(letterSpacing = 0.sp), textAlign = TextAlign.End, maxLines = 1
+            )
         }
-        if (canSet) Slide(
-            shown, {
-                hold(it)
-                vm.setVolume(it.roundToInt())
-            }, stringResource(R.string.volume), range = 0f..100f, onDone = { hold(null) }
-        )
     }
 }
 
@@ -200,10 +197,13 @@ private fun BigKeys(back: Pair<Int?, Int>, forward: Pair<Int?, Int>, onBack: () 
 
 @Composable
 fun CaptionKey(icon: Int, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: KeyKind = KeyKind.PLAIN, height: Dp = 70.dp) {
-    Key(onClick, modifier.height(height), kind) {
-        Column(Modifier.padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Key(onClick, modifier, kind) {
+        Column(
+            Modifier.heightIn(min = height - 3.dp).padding(horizontal = 3.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+        ) {
             Sign(icon, size = 24.dp)
-            Text(text, style = Words.tiny, textAlign = TextAlign.Center, maxLines = 1)
+            Fit(text, Words.tiny, lines = 2)
         }
     }
 }
@@ -214,10 +214,10 @@ private fun TvPlayer(vm: MainViewModel) {
         R.drawable.ic_rewind to R.string.p_back, R.drawable.ic_forward to R.string.p_forward,
         { vm.tvKey(TvKey.REWIND) }, { vm.tvKey(TvKey.PLAY_PAUSE) }, { vm.tvKey(TvKey.FORWARD) }
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CaptionKey(R.drawable.ic_previous, stringResource(R.string.p_previous), { vm.tvKey(TvKey.PREVIOUS) }, Modifier.weight(1f))
-        CaptionKey(R.drawable.ic_stop, stringResource(R.string.p_stop), { vm.tvKey(TvKey.STOP) }, Modifier.weight(1f))
-        CaptionKey(R.drawable.ic_next, stringResource(R.string.p_next), { vm.tvKey(TvKey.NEXT) }, Modifier.weight(1f))
-        CaptionKey(R.drawable.ic_subtitles, stringResource(R.string.p_subtitles), { vm.tvKey(TvKey.SUBTITLES) }, Modifier.weight(1f))
+    Cells(4) {
+        CaptionKey(R.drawable.ic_previous, stringResource(R.string.p_previous), { vm.tvKey(TvKey.PREVIOUS) })
+        CaptionKey(R.drawable.ic_stop, stringResource(R.string.p_stop), { vm.tvKey(TvKey.STOP) })
+        CaptionKey(R.drawable.ic_next, stringResource(R.string.p_next), { vm.tvKey(TvKey.NEXT) })
+        CaptionKey(R.drawable.ic_subtitles, stringResource(R.string.p_subtitles), { vm.tvKey(TvKey.SUBTITLES) })
     }
 }

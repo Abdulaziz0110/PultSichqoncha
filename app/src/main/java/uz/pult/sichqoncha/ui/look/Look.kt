@@ -58,6 +58,10 @@ class Look(
     val onBadSoft: Color
 ) {
     val stripEdge: Color get() = if (dark) Color(0xFF8F3600) else Color(0xFFC24A00)
+
+    /** Keys that lie on a plate of their own colour: a shade apart from it. */
+    val plateKey: Color get() = if (dark) Color(0xFF3D444B) else Color(0xFFE4E8EB)
+    val plateKeyEdge: Color get() = if (dark) Color(0xFF16191C) else Color(0xFFAFB8C0)
 }
 
 private val Ink = Color(0xFF17181A)
@@ -83,6 +87,9 @@ val DarkLook = Look(
 )
 
 val LocalLook = staticCompositionLocalOf { LightLook }
+
+/** True inside a plate. */
+val LocalOnPlate = staticCompositionLocalOf { false }
 
 private val Play = FontFamily(Font(R.font.play_400, FontWeight.Normal), Font(R.font.play_700, FontWeight.Bold))
 

@@ -2,9 +2,11 @@ package uz.pult.sichqoncha.link
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -133,6 +135,14 @@ class LinkHub(
         link.copy(phase = phase, deviceId = id, name = link.name ?: target?.name, busy = link.busy || s.running, sharing = s.running)
     }.stateIn(scope, SharingStarted.Eagerly, LinkState())
 
+    /** A TV is showing something from this phone. */
+    var casting: () -> Boolean = { false }
+
+    private var idle: Job? = null
+
+    @Volatile
+    private var lastUsed = 0L
+
     /** True while the remote is visible (the phone volume keys are then redirected). */
     @Volatile
     var controlVisible: Boolean = false
@@ -204,6 +214,7 @@ class LinkHub(
 
     /** The app came to the front: the device used last is connected again. */
     fun resume() {
+        idle?.cancel()
         if (!settings.state.value.autoReconnect || state.value.phase == LinkPhase.CONNECTED || state.value.phase == LinkPhase.CONNECTING) return
         val last = settings.devices.value.firstOrNull() ?: return
         use(last)
@@ -212,6 +223,21 @@ class LinkHub(
     /** The app went to the background: only what is connected stays. */
     fun pause() {
         if (net.state.value.status != NetStatus.CONNECTED && !share.state.value.running) net.stopListening()
+        idle?.cancel()
+        idle = scope.launch {
+            lastUsed = SystemClock.elapsedRealtime()
+            while (true) {
+                delay(IDLE_CHECK_MS)
+                stopIfUnused()
+            }
+        }
+    }
+
+    /** The battery matters: what nobody used for a while behind a closed app is let go. Opening the app connects again. */
+    fun stopIfUnused() {
+        if (share.state.value.running || casting() || !state.value.busy) return
+        val limit = if (state.value.connected) IDLE_CONNECTED_MS else IDLE_WAITING_MS
+        if (SystemClock.elapsedRealtime() - lastUsed >= limit) stopAll()
     }
 
     /** Ends the current link; nothing reconnects by itself until the user asks for it. */
@@ -237,6 +263,7 @@ class LinkHub(
     fun send(): InputTransport? = transport()?.also { spark() }
 
     fun spark() {
+        lastUsed = SystemClock.elapsedRealtime()
         if (state.value.connected) _sent.tryEmit(Unit)
     }
 
@@ -386,5 +413,8 @@ class LinkHub(
         const val RUN_DIALOG_MS = 900L
         const val STEP_PAUSE_MS = 120L
         const val POWER_GRACE_SECONDS = 10
+        const val IDLE_CHECK_MS = 60_000L
+        const val IDLE_WAITING_MS = 5 * 60_000L
+        const val IDLE_CONNECTED_MS = 45 * 60_000L
     }
 }

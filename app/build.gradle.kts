@@ -32,7 +32,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.takeIf { it.isNotBlank() }?.toIntOrNull()?.plus(1) ?: 2
-        versionName = "3.0.0"
+        versionName = "4.0.0"
+        // Where the app looks for its updates.
+        buildConfigField("String", "REPO", "\"Abdulaziz0110/PultSichqoncha\"")
     }
 
     signingConfigs {
@@ -60,9 +62,17 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
-    testOptions { unitTests { isIncludeAndroidResources = true } }
+    sourceSets.getByName("test").java.srcDir("../core/engine/src/fakes/kotlin")
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { it.maxHeapSize = "3g" }
+        }
+    }
 
     lint {
         abortOnError = false
@@ -89,7 +99,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
 
     implementation("com.google.zxing:core:3.5.3")
 

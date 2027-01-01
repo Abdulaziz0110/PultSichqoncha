@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -37,6 +39,8 @@ import uz.pult.engine.Keys
 import uz.pult.engine.Modifiers
 import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.ui.MainViewModel
+import uz.pult.sichqoncha.ui.look.Cells
+import uz.pult.sichqoncha.ui.look.Fit
 import uz.pult.sichqoncha.ui.look.HoldKey
 import uz.pult.sichqoncha.ui.look.Key
 import uz.pult.sichqoncha.ui.look.KeyKind
@@ -44,6 +48,7 @@ import uz.pult.sichqoncha.ui.look.LocalLook
 import uz.pult.sichqoncha.ui.look.Page
 import uz.pult.sichqoncha.ui.look.Plate
 import uz.pult.sichqoncha.ui.look.Sign
+import uz.pult.sichqoncha.ui.look.SignKey
 import uz.pult.sichqoncha.ui.look.WordKey
 import uz.pult.sichqoncha.ui.look.Words
 
@@ -72,19 +77,17 @@ fun SlidesPage(vm: MainViewModel, onBack: () -> Unit) {
                 SlideKey(R.drawable.ic_right, R.string.slides_next, { vm.stroke(0, Keys.RIGHT) }, Modifier.weight(2.1f).fillMaxHeight(), KeyKind.MAIN)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CaptionKey(R.drawable.ic_play, stringResource(R.string.slides_start), { vm.stroke(0, Keys.F5) }, Modifier.weight(1f))
-            CaptionKey(R.drawable.ic_slides, stringResource(R.string.slides_here), { vm.stroke(Modifiers.SHIFT, Keys.F5) }, Modifier.weight(1f))
-            CaptionKey(R.drawable.ic_stop, stringResource(R.string.slides_end), { vm.stroke(0, Keys.ESCAPE) }, Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Cells(3, gap = 8.dp) {
+            CaptionKey(R.drawable.ic_play, stringResource(R.string.slides_start), { vm.stroke(0, Keys.F5) })
+            CaptionKey(R.drawable.ic_slides, stringResource(R.string.slides_here), { vm.stroke(Modifiers.SHIFT, Keys.F5) })
+            CaptionKey(R.drawable.ic_stop, stringResource(R.string.slides_end), { vm.stroke(0, Keys.ESCAPE) })
             CaptionKey(R.drawable.ic_laser, stringResource(R.string.slides_laser), {
                 // PowerPoint switches its laser pointer with Ctrl+L; the mat then moves it.
                 laser = !laser
                 vm.stroke(Modifiers.CTRL, Keys.L)
-            }, Modifier.weight(1f), if (laser) KeyKind.MAIN else KeyKind.PLAIN)
-            CaptionKey(R.drawable.ic_moon, stringResource(R.string.slides_black), { vm.stroke(0, Keys.B) }, Modifier.weight(1f))
-            CaptionKey(R.drawable.ic_theme, stringResource(R.string.slides_white), { vm.stroke(0, Keys.W) }, Modifier.weight(1f))
+            }, kind = if (laser) KeyKind.MAIN else KeyKind.PLAIN)
+            CaptionKey(R.drawable.ic_moon, stringResource(R.string.slides_black), { vm.stroke(0, Keys.B) })
+            CaptionKey(R.drawable.ic_theme, stringResource(R.string.slides_white), { vm.stroke(0, Keys.W) })
         }
     }
 }
@@ -94,7 +97,7 @@ private fun SlideKey(icon: Int, name: Int, onClick: () -> Unit, modifier: Modifi
     Key(onClick, modifier, kind) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Sign(icon, size = if (kind == KeyKind.MAIN) 72.dp else 44.dp)
-            Text(stringResource(name), style = Words.title)
+            Fit(stringResource(name), Words.title, Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -123,18 +126,21 @@ private fun TalkClock() {
     }
     Plate(padding = 10.dp, color = if (over) look.badSoft else look.key) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            Fit(
                 if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
                 else String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60),
-                Modifier.weight(1f), color = if (over) look.onBadSoft else look.ink, style = Words.number, maxLines = 1
+                Words.number, Modifier.weight(1f), color = if (over) look.onBadSoft else look.ink, align = TextAlign.Start
             )
             WordKey(
                 if (limit == 0) stringResource(R.string.slides_no_limit) else stringResource(R.string.power_minutes, limit),
                 { limit = LIMITS[(LIMITS.indexOf(limit) + 1) % LIMITS.size] }, icon = R.drawable.ic_timer
             )
-            WordKey(
-                stringResource(if (startedAt == 0L) R.string.slides_clock_start else R.string.slides_clock_reset),
-                { startedAt = if (startedAt == 0L) SystemClock.elapsedRealtime() else 0L }, kind = KeyKind.DARK
+            SignKey(
+                if (startedAt == 0L) R.drawable.ic_play else R.drawable.ic_stop, stringResource(if (startedAt == 0L) R.string.slides_clock_start else R.string.slides_clock_reset),
+                {
+                    now = SystemClock.elapsedRealtime()
+                    startedAt = if (startedAt == 0L) now else 0L
+                }, Modifier.size(56.dp, 51.dp), KeyKind.DARK
             )
         }
     }
@@ -184,9 +190,9 @@ fun GamePage(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WordKey(stringResource(R.string.back), onBack, Modifier.weight(1f), icon = R.drawable.ic_back, minHeight = 45.dp)
-                    WordKey(if (arrows) "WASD" else "↑←↓→", { arrows = !arrows }, Modifier.weight(1f), minHeight = 45.dp)
+                Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SignKey(R.drawable.ic_back, stringResource(R.string.back), onBack, Modifier.weight(1f).fillMaxHeight())
+                    Key({ arrows = !arrows }, Modifier.weight(1.6f).fillMaxHeight()) { Text(if (arrows) "WASD" else "↑←↓→", style = Words.label, maxLines = 1) }
                 }
                 Mat(vm::onTouch, stringResource(R.string.game_look), Modifier.weight(1f).fillMaxWidth())
             }

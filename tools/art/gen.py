@@ -10,6 +10,8 @@ import re
 import sys
 
 from fontTools import subset
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
 
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "res")
@@ -19,7 +21,7 @@ HEAD = '<vector xmlns:android="http://schemas.android.com/apk/res/android" andro
 ICONS = {
     "mouse": "mouse-simple", "keyboard": "keyboard", "player": "play-pause", "screen": "monitor", "tv": "television-simple",
     "more": "dots-nine", "apps": "squares-four", "slides": "presentation", "files": "files", "folder": "folder-open",
-    "power": "power", "game": "game-controller", "magic": "magic-wand", "clipboard": "clipboard-text", "cast": "screencast",
+    "power": "power", "game": "game-controller", "clipboard": "clipboard-text", "cast": "screencast",
     "settings": "gear-six", "back": "arrow-left", "close": "x", "check": "check-fat", "add": "plus", "minus": "minus", "trash": "trash",
     "edit": "pencil-simple", "search": "magnifying-glass", "volume_up": "speaker-high", "volume_down": "speaker-low", "mute": "speaker-slash",
     "previous": "skip-back", "next": "skip-forward", "rewind": "rewind", "forward": "fast-forward", "stop": "stop", "play": "play",
@@ -27,25 +29,31 @@ ICONS = {
     "right": "caret-right", "enter": "arrow-elbow-down-left", "backspace": "backspace", "home": "house-simple", "menu": "list",
     "tv_back": "arrow-u-up-left", "input": "sign-in", "numpad": "numpad", "swipe": "hand-swipe-right", "air": "hand-pointing",
     "mic": "microphone", "send": "paper-plane-tilt", "usb": "usb", "globe": "globe-simple", "laptop": "laptop", "bluetooth": "bluetooth",
-    "wifi": "wifi-high", "wifi_off": "wifi-slash", "lock": "lock-simple", "moon": "moon", "restart": "arrow-clockwise", "timer": "timer",
-    "screen_off": "eye-slash", "download": "download-simple", "update": "arrows-clockwise", "bug": "bug", "info": "info",
-    "question": "question", "window": "app-window", "desktop": "desktop", "copy": "copy", "link": "link", "note": "note",
+    "wifi": "wifi-high", "lock": "lock-simple", "moon": "moon", "restart": "arrow-clockwise", "timer": "timer",
+    "screen_off": "eye-slash", "download": "download-simple", "update": "arrows-clockwise", "bug": "bug", "info": "info", "window": "app-window", "desktop": "desktop", "copy": "copy", "link": "link", "note": "note",
     "calculator": "calculator", "star": "star", "heart": "heart", "image": "image", "film": "film-strip", "music": "music-notes",
-    "subtitles": "subtitles", "laser": "cursor-click", "vibrate": "vibrate", "theme": "sun", "sliders": "sliders-horizontal",
+    "subtitles": "subtitles", "laser": "cursor-click", "theme": "sun", "sliders": "sliders-horizontal",
     "tap": "hand-tap", "undo": "arrow-counter-clockwise", "phone": "device-mobile", "plug": "plug", "plugs": "plugs-connected",
-    "wake": "lightning", "shield": "shield-check", "warning": "warning", "grip": "dots-six-vertical", "book": "book-open",
-    "study": "graduation-cap", "slate": "film-slate", "cup": "coffee", "rocket": "rocket", "bulb": "lightbulb", "gauge": "gauge",
-    "document": "file-text", "table": "table", "video": "monitor-play", "share": "share-network", "scroll": "arrows-vertical",
-    "news": "sparkle", "text": "text-t", "wait": "hourglass-medium", "key": "command", "chart": "chart-bar", "camera": "camera",
-    "chevron": "caret-right", "remote": "device-mobile-speaker", "speed": "speedometer", "eye": "eye", "hand": "hand-swipe-left"
+    "wake": "lightning", "shield": "shield-check", "warning": "warning", "book": "book-open",
+    "study": "graduation-cap", "slate": "film-slate", "cup": "coffee", "rocket": "rocket", "bulb": "lightbulb",
+    "document": "file-text", "table": "table",
+    "news": "sparkle", "text": "text-t", "wait": "hourglass-medium", "chart": "chart-bar", "camera": "camera",
+    "chevron": "caret-right", "remote": "device-mobile-speaker", "eye": "eye",
 }
 # Faqat chiziqli ko'rinishi aniq belgilar.
-BOLD = {"back", "close", "add", "minus", "enter", "chevron", "restart", "update", "undo", "full", "full_exit", "scroll", "tv_back", "menu", "search"}
+BOLD = {"back", "close", "add", "minus", "enter", "chevron", "restart", "update", "undo", "full", "full_exit", "tv_back", "menu", "search", "power"}
 
 
 def vector(path, size, viewport, body):
     with open(path, "w", encoding="utf-8") as out:
         out.write(HEAD % (size, size, viewport, viewport) + body + "</vector>\n")
+
+
+def without_arcs(path):
+    """Compose yoylarni biroz xato ulaydi va belgida "dum" qoladi, shuning uchun yoylar Bezier chizig'iga o'giriladi."""
+    pen = SVGPathPen(None, ntos=lambda v: ("%.2f" % v).rstrip("0").rstrip(".") or "0")
+    parse_path(path, pen)
+    return pen.getCommands()
 
 
 def icons(assets):
@@ -60,7 +68,7 @@ def icons(assets):
         paths = re.findall(r'<path[^>]*\sd="([^"]+)"', svg)
         assert paths and "<circle" not in svg and svg.count("<rect") <= 1, name
         vector("%s/ic_%s.xml" % (folder, name), 24, 256,
-               "".join('    <path android:fillColor="#FF000000" android:pathData="%s" />\n' % d for d in paths))
+               "".join('    <path android:fillColor="#FF000000" android:pathData="%s" />\n' % without_arcs(d) for d in paths))
 
 
 # Ilova belgisi: qora sichqoncha, simi vilka bilan tugaydi. Koordinatalar 108 x 108 maydonda.

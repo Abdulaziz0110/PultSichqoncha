@@ -53,8 +53,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -89,10 +87,10 @@ fun touch(): () -> Unit {
 private fun faces(kind: KeyKind): Triple<Color, Color, Color> {
     val look = LocalLook.current
     return when (kind) {
-        KeyKind.PLAIN -> Triple(look.key, look.keyEdge, look.ink)
+        KeyKind.PLAIN -> if (LocalOnPlate.current) Triple(look.plateKey, look.plateKeyEdge, look.ink) else Triple(look.key, look.keyEdge, look.ink)
         KeyKind.MAIN -> Triple(look.strip, look.stripEdge, look.onStrip)
         KeyKind.DARK -> Triple(if (look.dark) Color(0xFF2F353B) else Color(0xFF3B4147), look.matEdge, look.onMat)
-        KeyKind.DANGER -> Triple(look.bad, if (look.dark) Color(0xFF7A2A24) else Color(0xFF7E1210), look.onBad)
+        KeyKind.DANGER -> Triple(if (look.dark) Color(0xFFC62828) else look.bad, if (look.dark) Color(0xFF6E1512) else Color(0xFF7E1210), Color.White)
     }
 }
 
@@ -222,7 +220,7 @@ fun Tile(
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
             Sign(icon, size = 28.dp)
-            Text(text, style = Words.small.copy(fontWeight = Words.tiny.fontWeight), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Fit(text, Words.small.copy(fontWeight = Words.tiny.fontWeight), lines = 2)
         }
     }
 }
@@ -237,9 +235,10 @@ fun WordKey(
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
     minHeight: Dp = 48.dp,
-    style: TextStyle = Words.label
+    style: TextStyle = Words.label,
+    label: String? = null
 ) {
-    Key(onClick, modifier, kind, enabled) {
+    Key(onClick, modifier, kind, enabled, label) {
         Row(
             modifier = Modifier
                 .heightIn(min = minHeight)
@@ -251,7 +250,7 @@ fun WordKey(
                 Sign(icon, size = 22.dp)
                 Spacer(Modifier.size(10.dp))
             }
-            Text(text, style = style, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Fit(text, style, Modifier.weight(1f, fill = false), lines = 2)
         }
     }
 }
@@ -275,48 +274,23 @@ fun SignKey(
     radius: Dp = 10.dp
 ) = Key(onClick, modifier, kind, enabled, label, onLongClick, radius) { Sign(icon, size = size) }
 
-/** Lays out [items] in rows of [columns] equal cells. */
-@Composable
-fun <T> Grid(items: List<T>, columns: Int, modifier: Modifier = Modifier, gap: Dp = 8.dp, cell: @Composable RowScope.(T) -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (row in items.chunked(columns)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                for (item in row) cell(item)
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
 /** Keys that belong together: exactly one is chosen. */
 @Composable
 fun <T> Choice(items: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, icons: List<Int>? = null) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEachIndexed { i, (value, text) ->
-            val on = value == chosen
-            Key(
-                onClick = { onChoose(value) }, modifier = Modifier.weight(1f), kind = if (on) KeyKind.MAIN else KeyKind.PLAIN,
-                role = Role.RadioButton, state = if (on) "✓" else null
+    Grid(items.indices.toList(), items.size, modifier.fillMaxWidth(), gap = 6.dp) { i ->
+        val (value, text) = items[i]
+        val on = value == chosen
+        Key({ onChoose(value) }, kind = if (on) KeyKind.MAIN else KeyKind.PLAIN, role = Role.RadioButton, state = if (on) "✓" else null) {
+            Column(
+                Modifier
+                    .heightIn(min = 46.dp)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
             ) {
-                ChoiceText(text, icons?.getOrNull(i))
+                icons?.getOrNull(i)?.let { Sign(it, size = 22.dp) }
+                Fit(text, Words.tiny.copy(fontSize = Words.small.fontSize), lines = 2)
             }
         }
-    }
-}
-
-@Composable
-private fun ColumnScope.ChoiceLabel(text: String) = Text(text, style = Words.tiny.copy(fontSize = Words.small.fontSize), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-@Composable
-private fun ChoiceText(text: String, icon: Int?) {
-    Column(
-        Modifier
-            .heightIn(min = 46.dp)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
-    ) {
-        if (icon != null) Sign(icon, size = 22.dp)
-        ChoiceLabel(text)
     }
 }

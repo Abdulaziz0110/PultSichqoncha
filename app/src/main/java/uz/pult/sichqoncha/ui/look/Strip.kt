@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
@@ -97,7 +98,7 @@ fun Strip(
                 Spacer(Modifier.size(11.dp))
                 Column(Modifier.weight(1f)) {
                     Text(device?.name ?: stringResource(R.string.strip_nothing), color = look.onStrip, style = Words.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(word, color = look.onStrip, style = Words.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Fit(word, Words.small, color = look.onStrip, align = TextAlign.Start)
                 }
             }
             for (other in others) {

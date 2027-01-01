@@ -35,6 +35,7 @@ import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.data.SettingsStore
 import uz.pult.sichqoncha.data.ThemeMode
 import uz.pult.sichqoncha.data.VolumeKeysMode
+import uz.pult.sichqoncha.outside.PultWidget
 import uz.pult.sichqoncha.ui.MainViewModel
 import uz.pult.sichqoncha.ui.ProgramUpdate
 import uz.pult.sichqoncha.ui.Routes
@@ -67,6 +68,7 @@ fun SettingsPage(vm: MainViewModel, onBack: () -> Unit, onNavigate: (String) -> 
     val info by vm.pcInfo.collectAsStateWithLifecycle()
     val link by vm.link.collectAsStateWithLifecycle()
     val manager = LocalClipboardManager.current
+    val context = LocalContext.current
     var copied by remember { mutableStateOf<String?>(null) }
     var news by remember { mutableStateOf(false) }
     val done = stringResource(R.string.problem_copied)
@@ -99,6 +101,7 @@ fun SettingsPage(vm: MainViewModel, onBack: () -> Unit, onNavigate: (String) -> 
                     s.theme, { mode -> vm.updateSettings { it.copy(theme = mode) } }
                 )
             }
+            if (PultWidget.canPin(context)) Line(stringResource(R.string.widget_add), icon = R.drawable.ic_home, onClick = { PultWidget.pin(context) }) { Chevron() }
             SwitchLine(stringResource(R.string.set_haptics), s.haptics, { on -> vm.updateSettings { it.copy(haptics = on) } })
             SwitchLine(stringResource(R.string.set_keep_on), s.keepScreenOn, { on -> vm.updateSettings { it.copy(keepScreenOn = on) } })
             SwitchLine(stringResource(R.string.set_auto), s.autoReconnect, { on -> vm.updateSettings { it.copy(autoReconnect = on) } })
@@ -146,7 +149,7 @@ fun UpdatePlate(vm: MainViewModel) {
     val state by vm.updater.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var asked by remember { mutableStateOf(false) }
-    val go = {
+    val go: () -> Unit = {
         if (vm.updater.canInstall()) vm.updater.update() else {
             asked = true
             startActivitySafely(context, vm.updater.permissionSettings())

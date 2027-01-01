@@ -12,12 +12,14 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +61,7 @@ import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.data.QuickKey
 import uz.pult.sichqoncha.link.LinkKind
 import uz.pult.sichqoncha.ui.MainViewModel
+import uz.pult.sichqoncha.ui.look.Fit
 import uz.pult.sichqoncha.ui.look.Grid
 import uz.pult.sichqoncha.ui.look.HoldKey
 import uz.pult.sichqoncha.ui.look.Key
@@ -78,55 +81,59 @@ fun MouseSection(vm: MainViewModel, modifier: Modifier = Modifier, compact: Bool
     var typing by rememberSaveable { mutableStateOf(false) }
     var changing by remember { mutableIntStateOf(-1) }
     val tv = link.kind == LinkKind.TV
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        if (typing) TypingField(vm, autoFocus = true)
-        Row(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Mat(
-                onFrame = vm::onTouch, hint = stringResource(if (tv) R.string.mouse_hint_tv else R.string.mouse_hint),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            Column(
+    BoxWithConstraints(modifier) {
+        // A small phone with its keyboard open has room only for the mat; a tap on it is a click.
+        val tight = typing && maxHeight < 250.dp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (typing) TypingField(vm, autoFocus = true)
+            Row(
                 Modifier
-                    .width(54.dp)
-                    .fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .weight(1f)
+                    .fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SignKey(
-                    R.drawable.ic_keyboard, stringResource(if (typing) R.string.typing_hide else R.string.typing_show), { typing = !typing },
-                    Modifier
-                        .fillMaxWidth()
-                        .height(52.dp), if (typing) KeyKind.MAIN else KeyKind.PLAIN
-                )
-                Wheel(
-                    onScroll = vm::scrollBy, onPress = { vm.click(MouseButton.MIDDLE) },
+                Mat(
+                    onFrame = vm::onTouch, hint = stringResource(if (tv) R.string.mouse_hint_tv else R.string.mouse_hint),
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxHeight()
                 )
-                AirKey(vm)
-            }
-        }
-        if (!compact && !typing) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                settings.quickKeys.forEachIndexed { i, key ->
-                    FaceKey(
-                        key.face(), vm, Modifier
-                            .weight(1f)
-                            .height(51.dp), onLongClick = { changing = i }
+                Column(
+                    Modifier
+                        .width(54.dp)
+                        .fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SignKey(
+                        R.drawable.ic_keyboard, stringResource(if (typing) R.string.typing_hide else R.string.typing_show), { typing = !typing },
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp), if (typing) KeyKind.MAIN else KeyKind.PLAIN
                     )
+                    if (!tight) Wheel(
+                        onScroll = vm::scrollBy, onPress = { vm.click(MouseButton.MIDDLE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                    if (!tight) AirKey(vm)
                 }
             }
+            if (!compact && !typing) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    settings.quickKeys.forEachIndexed { i, key ->
+                        FaceKey(
+                            key.face(), vm, Modifier
+                                .weight(1f)
+                                .height(51.dp), onLongClick = { changing = i }
+                        )
+                    }
+                }
+            }
+            if (!tight) MouseButtons(
+                vm, Modifier
+                    .fillMaxWidth()
+                    .height(if (compact) 52.dp else 64.dp)
+            )
         }
-        MouseButtons(
-            vm, Modifier
-                .fillMaxWidth()
-                .height(if (compact) 52.dp else 64.dp)
-        )
     }
     Sheet(changing >= 0, { changing = -1 }, stringResource(R.string.quick_change)) {
         Grid(QuickKey.entries, 4) { key ->
@@ -138,8 +145,7 @@ fun MouseSection(vm: MainViewModel, modifier: Modifier = Modifier, compact: Bool
                     changing = -1
                 },
                 modifier = Modifier
-                    .weight(1f)
-                    .height(62.dp),
+                    .heightIn(min = 72.dp),
                 kind = if (settings.quickKeys.getOrNull(changing) == key) KeyKind.MAIN else KeyKind.PLAIN,
                 label = stringResource(face.name)
             ) { FaceContent(face, caption = true) }
@@ -157,10 +163,10 @@ fun FaceKey(face: Face, vm: MainViewModel, modifier: Modifier = Modifier, kind: 
 private fun BoxScope.FaceContent(face: Face, caption: Boolean) {
     val name = stringResource(face.name)
     when {
-        face.icon == null -> Text(name, Modifier.padding(horizontal = 3.dp), style = Words.label.copy(fontSize = if (name.length > 7) Words.tiny.fontSize else Words.label.fontSize), textAlign = TextAlign.Center, maxLines = 2)
+        face.icon == null -> Fit(name, if (name.length > 7) Words.tiny else Words.label, Modifier.padding(horizontal = 3.dp), lines = 2)
         caption -> Column(Modifier.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Sign(face.icon, size = 22.dp)
-            Text(name, style = Words.tiny, textAlign = TextAlign.Center, maxLines = 1)
+            Fit(name, Words.tiny, lines = 2)
         }
         else -> Sign(face.icon)
     }
@@ -216,7 +222,7 @@ fun Mat(onFrame: (List<TouchPoint>, Long) -> Unit, hint: String, modifier: Modif
         contentAlignment = Alignment.Center
     ) {
         // The words leave with the first touch: from then on the mat is just a mat.
-        if (!used) Text(hint, Modifier.padding(26.dp), color = look.onMatMuted, style = Words.body, textAlign = TextAlign.Center)
+        if (!used) Fit(hint, Words.body, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), lines = 2, color = look.onMatMuted)
         content()
     }
 }

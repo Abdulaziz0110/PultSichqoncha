@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uz.pult.engine.Keys
+import uz.pult.engine.Modifiers
 import uz.pult.engine.tv.TvKey
 import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.link.LinkKind
@@ -56,6 +57,12 @@ private val VOICES = listOf("uz-UZ" to R.string.voice_uz, "ru-RU" to R.string.vo
 private val NARROW = listOf(
     Face(R.string.k_esc, 0, Keys.ESCAPE), Face(R.string.k_tab, 0, Keys.TAB), Face(R.string.k_left, 0, Keys.LEFT, R.drawable.ic_left),
     Face(R.string.k_up, 0, Keys.UP, R.drawable.ic_up), Face(R.string.k_down, 0, Keys.DOWN, R.drawable.ic_down), Face(R.string.k_right, 0, Keys.RIGHT, R.drawable.ic_right)
+)
+
+/** Corrections while the phone keyboard is open. */
+private val NARROW_EDIT = listOf(
+    Face(R.string.k_select_all, Modifiers.CTRL, Keys.A, R.drawable.ic_text), Face(R.string.k_copy, Modifiers.CTRL, Keys.C, R.drawable.ic_copy),
+    Face(R.string.k_paste, Modifiers.CTRL, Keys.V, R.drawable.ic_clipboard), Face(R.string.k_undo_short, Modifiers.CTRL, Keys.Z, R.drawable.ic_undo)
 )
 
 /** Text that appears on the other device while it is written, speech, and all the keys of a keyboard. */
@@ -84,10 +91,11 @@ fun TypeSection(vm: MainViewModel, modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (face in NARROW) FaceKey(face, vm, Modifier.weight(1f).height(48.dp))
             }
+            Grid(NARROW_EDIT, NARROW_EDIT.size, gap = 6.dp) { face -> CaptionKey(face.icon ?: R.drawable.ic_text, stringResource(face.name), { face.press(vm) }, height = 62.dp) }
             return@Column
         }
         Choice(KeyGroup.entries.map { it to stringResource(it.title) }, group, { group = it })
-        Grid(group.keys, group.columns) { face -> FaceKey(face, vm, Modifier.weight(1f).height(if (group.columns == 3) 57.dp else 54.dp)) }
+        Grid(group.keys, group.columns) { face -> FaceKey(face, vm, Modifier.height(if (group.columns == 3) 57.dp else 54.dp)) }
     }
 }
 
@@ -155,6 +163,7 @@ private fun VoiceKeys(vm: MainViewModel) {
             },
             modifier = Modifier.width(70.dp).height(54.dp)
         )
-        WordKey(stringResource(VOICES[at].second), { vm.updateSettings { it.copy(voice = VOICES[(at + 1) % VOICES.size].first) } }, Modifier.width(54.dp), minHeight = 51.dp)
+        // The code of the language fits on the key; its name is read aloud.
+        WordKey(VOICES[at].first.take(2).uppercase(), { vm.updateSettings { it.copy(voice = VOICES[(at + 1) % VOICES.size].first) } }, Modifier.width(54.dp), minHeight = 51.dp, label = stringResource(VOICES[at].second))
     }
 }

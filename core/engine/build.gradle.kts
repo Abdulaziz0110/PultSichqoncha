@@ -11,6 +11,9 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// Pretend TVs; the tests of the app use them too.
+sourceSets.test { kotlin.srcDir("src/fakes/kotlin") }
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }

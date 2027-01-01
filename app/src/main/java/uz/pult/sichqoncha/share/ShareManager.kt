@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uz.pult.engine.FileTypes
 import uz.pult.engine.Lan
 import uz.pult.engine.PcProtocol
 import uz.pult.engine.SafeFile
@@ -75,8 +76,32 @@ data class ShareUiState(
     val received: List<ReceivedFile> = emptyList()
 )
 
+/** Addresses of this phone in the network around it, the most likely one first. */
+fun lanAddresses(): List<String> {
+    val found = ArrayList<Pair<Int, String>>()
+    try {
+        for (network in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
+            val rank = Lan.interfaceRank(network.name)
+            if (rank < 0 || !network.isUp || network.isLoopback) continue
+            for (address in network.inetAddresses.toList()) {
+                val text = address.hostAddress
+                if (address is Inet4Address && address.isSiteLocalAddress && text != null) found.add(Pair(rank, text))
+            }
+        }
+    } catch (e: SocketException) {
+        Log.w("ShareManager", "Cannot list network interfaces", e)
+    }
+    return found.sortedBy { it.first }.map { it.second }.distinct()
+}
+
 /** Runs the HTTP server of the phone: hands out the PC program and chosen files, stores files sent from a browser. */
-class ShareManager(context: Context, private val settings: SettingsStore, private val net: NetLink, inbox: PcInbox) {
+class ShareManager(
+    context: Context,
+    private val settings: SettingsStore,
+    private val net: NetLink,
+    inbox: PcInbox,
+    private val addresses: () -> List<String> = ::lanAddresses
+) {
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val program: SharedFile? = findProgram()
@@ -159,7 +184,7 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     // ------------------------------------------------------------------ the PC program as a file
     /** Name of the program file: it carries the code and address, so the computer connects without questions. */
     fun programFileName(): String {
-        val address = _state.value.addresses.firstOrNull() ?: findAddresses().firstOrNull() ?: NO_ADDRESS
+        val address = _state.value.addresses.firstOrNull() ?: addresses().firstOrNull() ?: NO_ADDRESS
         return ShareHttp.programName(settings.phoneSecret(), address)
     }
 
@@ -210,7 +235,7 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
             val port = next.start(PORTS)
             server = next
             _state.update {
-                it.copy(running = true, port = port, pin = pin, addresses = findAddresses(), error = ShareError.NONE, loginKey = next.loginKey)
+                it.copy(running = true, port = port, pin = pin, addresses = addresses(), error = ShareError.NONE, loginKey = next.loginKey)
             }
             true
         } catch (e: IOException) {
@@ -236,26 +261,9 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     fun refreshAddresses() {
         if (!_state.value.running) return
         scope.launch {
-            val found = findAddresses()
+            val found = addresses()
             _state.update { if (it.running && it.addresses != found) it.copy(addresses = found) else it }
         }
-    }
-
-    private fun findAddresses(): List<String> {
-        val found = ArrayList<Pair<Int, String>>()
-        try {
-            for (network in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
-                val rank = Lan.interfaceRank(network.name)
-                if (rank < 0 || !network.isUp || network.isLoopback) continue
-                for (address in network.inetAddresses.toList()) {
-                    val text = address.hostAddress
-                    if (address is Inet4Address && address.isSiteLocalAddress && text != null) found.add(Pair(rank, text))
-                }
-            }
-        } catch (e: SocketException) {
-            Log.w(TAG, "Cannot list network interfaces", e)
-        }
-        return found.sortedBy { it.first }.map { it.second }.distinct()
     }
 
     private fun readPage(path: String): String =
@@ -348,8 +356,8 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
             }
             // The length of the opened file is exact; sizes reported by some file providers are not.
             val size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: return null
-            val mime = resolver.getType(uri) ?: "application/octet-stream"
             val shown = name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: "fayl"
+            val mime = resolver.getType(uri)?.takeIf { it != FileTypes.UNKNOWN && '/' in it && '*' !in it } ?: mimeOf(shown)
             SharedFile(UUID.randomUUID().toString(), shown, size, mime) {
                 resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
             }
@@ -374,8 +382,7 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     }
 
     private fun mimeOf(name: String): String =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT))
-            ?: "application/octet-stream"
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT)) ?: FileTypes.of(name)
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun storeInDownloads(name: String, input: InputStream): Uri {

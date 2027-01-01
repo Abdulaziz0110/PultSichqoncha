@@ -67,6 +67,9 @@ data class ScreenUiState(val bitmap: Bitmap? = null, val blocked: Boolean = fals
 
 enum class ProgramUpdate { NONE, RUNNING, DONE, FAILED }
 
+/** Something was removed; [putBack] undoes it. */
+class Removed(val name: String, val putBack: () -> Unit)
+
 class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val hub = container.hub
     private val hid = container.hid
@@ -113,6 +116,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _programUpdate = MutableStateFlow(ProgramUpdate.NONE)
     val programUpdate: StateFlow<ProgramUpdate> = _programUpdate.asStateFlow()
 
+    private val _removed = MutableStateFlow<Removed?>(null)
+
+    /** What was removed last, for a moment: it can still be put back. */
+    val removed: StateFlow<Removed?> = _removed.asStateFlow()
+
     private var airActive = false
     private var density = 1f
     private var touchpad = TouchpadEngine(settingsStore.state.value.toConfig(density))
@@ -153,10 +161,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun forget(device: Device) {
         if (link.value.deviceId == device.id) hub.disconnect()
         settingsStore.forget(device.id)
+        _removed.value = Removed(device.name) { settingsStore.remember(device) }
     }
 
-    /** Puts back a device that was removed by mistake. */
-    fun restore(device: Device) = settingsStore.remember(device)
+    fun undoRemoved() {
+        _removed.value?.putBack?.invoke()
+        _removed.value = null
+    }
+
+    fun removedSeen() {
+        _removed.value = null
+    }
+
     fun rename(device: Device, name: String) {
         if (name.isNotBlank()) settingsStore.change(device.id) { it.copy(name = name.trim().take(40)) }
     }
@@ -319,8 +335,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         return true
     }
 
-    fun removeLink(link: QuickLink) = settingsStore.removeLink(link)
-    fun restoreLink(link: QuickLink) = settingsStore.addLink(link)
+    fun removeLink(link: QuickLink) {
+        settingsStore.removeLink(link)
+        _removed.value = Removed(link.name) { settingsStore.addLink(link) }
+    }
+
     fun askWindows() = hub.sendProgram(PcProtocol.GET_WINDOWS)
     fun window(window: PcWindow, close: Boolean) {
         hub.sendProgram(PcProtocol.window(window.id, close))
@@ -349,7 +368,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun run(button: MyButton) = hub.run(button)
     fun saveButton(button: MyButton) = settingsStore.saveButton(button)
-    fun removeButton(button: MyButton) = settingsStore.removeButton(button.id)
+    fun removeButton(button: MyButton) {
+        settingsStore.removeButton(button.id)
+        _removed.value = Removed(button.name) { settingsStore.saveButton(button) }
+    }
 
     // ------------------------------------------------------------------ screen of the computer
 

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -59,8 +60,11 @@ import uz.pult.engine.tv.TvKey
 import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.data.DeviceKind
 import uz.pult.sichqoncha.link.LinkKind
+import uz.pult.sichqoncha.tv.TvUiState
 import uz.pult.sichqoncha.ui.MainViewModel
+import uz.pult.sichqoncha.ui.look.Cells
 import uz.pult.sichqoncha.ui.look.Field
+import uz.pult.sichqoncha.ui.look.Fit
 import uz.pult.sichqoncha.ui.look.Grid
 import uz.pult.sichqoncha.ui.look.Key
 import uz.pult.sichqoncha.ui.look.KeyKind
@@ -83,33 +87,43 @@ fun TvSection(vm: MainViewModel, modifier: Modifier = Modifier) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var digits by rememberSaveable { mutableStateOf(false) }
     val tv = link.kind == LinkKind.TV
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (tv || link.kind == LinkKind.BLUETOOTH) SignKey(R.drawable.ic_power, stringResource(R.string.tv_power), { vm.tvKey(TvKey.POWER) }, Modifier.weight(1f).height(56.dp), KeyKind.DANGER)
-            if (tv) SignKey(R.drawable.ic_input, stringResource(R.string.tv_input), { vm.tvKey(TvKey.INPUT) }, Modifier.weight(1f).height(56.dp))
-            WordKey("123", { digits = true }, Modifier.weight(1f), minHeight = 53.dp, style = Words.name)
-            SignKey(
-                R.drawable.ic_swipe, stringResource(if (settings.tvSwipe) R.string.tv_arrows else R.string.tv_swipe), { vm.updateSettings { it.copy(tvSwipe = !it.tvSwipe) } },
-                Modifier.weight(1f).height(56.dp), if (settings.tvSwipe) KeyKind.MAIN else KeyKind.PLAIN
-            )
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val side = 60.dp
-            val ring = minOf(maxWidth - side * 2 - 20.dp, maxHeight, 300.dp)
-            if (settings.tvSwipe) SwipePad(vm, Modifier.fillMaxSize()) else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                UpDown(R.drawable.ic_volume_up, R.string.k_volume_up, { vm.tvKey(TvKey.VOLUME_UP) }, R.drawable.ic_volume_down, R.string.k_volume_down, { vm.tvKey(TvKey.VOLUME_DOWN) }, R.drawable.ic_mute, R.string.k_mute, { vm.tvKey(TvKey.MUTE) }, side, ring)
-                Ring(vm, ring)
-                UpDown(R.drawable.ic_up, R.string.tv_channel_up, { vm.tvKey(TvKey.CHANNEL_UP) }, R.drawable.ic_down, R.string.tv_channel_down, { vm.tvKey(TvKey.CHANNEL_DOWN) }, R.drawable.ic_tv, R.string.tv_guide, { vm.tvKey(TvKey.GUIDE) }, side, ring)
+    val state by vm.tvState.collectAsStateWithLifecycle()
+    BoxWithConstraints(modifier) {
+        // Three apps are one touch away where there is room for them.
+        val apps = if (tv && maxHeight > 430.dp) appsOf(state).take(3) else emptyList()
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tv || link.kind == LinkKind.BLUETOOTH) SignKey(R.drawable.ic_power, stringResource(R.string.tv_power), { vm.tvKey(TvKey.POWER) }, Modifier.weight(1f).height(56.dp), KeyKind.DANGER)
+                if (tv) SignKey(R.drawable.ic_input, stringResource(R.string.tv_input), { vm.tvKey(TvKey.INPUT) }, Modifier.weight(1f).height(56.dp))
+                WordKey("123", { digits = true }, Modifier.weight(1f), minHeight = 53.dp, style = Words.name, label = stringResource(R.string.tv_numbers))
+                SignKey(
+                    R.drawable.ic_swipe, stringResource(if (settings.tvSwipe) R.string.tv_arrows else R.string.tv_swipe), { vm.updateSettings { it.copy(tvSwipe = !it.tvSwipe) } },
+                    Modifier.weight(1f).height(56.dp), if (settings.tvSwipe) KeyKind.MAIN else KeyKind.PLAIN
+                )
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CaptionKey(R.drawable.ic_tv_back, stringResource(R.string.tv_back), { vm.tvKey(TvKey.BACK) }, Modifier.weight(1f), height = 72.dp)
-            CaptionKey(R.drawable.ic_home, stringResource(R.string.tv_home), { vm.tvKey(TvKey.HOME) }, Modifier.weight(1f), height = 72.dp)
-            CaptionKey(R.drawable.ic_menu, stringResource(R.string.tv_menu), { vm.tvKey(TvKey.MENU) }, Modifier.weight(1f), height = 72.dp)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val side = 60.dp
+                val ring = minOf(maxWidth - side * 2 - 20.dp, maxHeight, 300.dp)
+                if (settings.tvSwipe) SwipePad(vm, Modifier.fillMaxSize()) else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    UpDown(R.drawable.ic_volume_up, R.string.k_volume_up, { vm.tvKey(TvKey.VOLUME_UP) }, R.drawable.ic_volume_down, R.string.k_volume_down, { vm.tvKey(TvKey.VOLUME_DOWN) }, R.drawable.ic_mute, R.string.k_mute, { vm.tvKey(TvKey.MUTE) }, side, ring)
+                    Ring(vm, ring)
+                    UpDown(R.drawable.ic_up, R.string.tv_channel_up, { vm.tvKey(TvKey.CHANNEL_UP) }, R.drawable.ic_down, R.string.tv_channel_down, { vm.tvKey(TvKey.CHANNEL_DOWN) }, R.drawable.ic_tv, R.string.tv_guide, { vm.tvKey(TvKey.GUIDE) }, side, ring)
+                }
+            }
+            if (apps.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (app in apps) Key({ vm.launch(app) }, Modifier.weight(1f).height(50.dp), if (app.id == state.tv.app) KeyKind.MAIN else KeyKind.PLAIN) {
+                    Fit(app.name, Words.label.copy(fontSize = 15.sp), Modifier.padding(horizontal = 6.dp), lines = 2)
+                }
+            }
+            Cells(3) {
+                CaptionKey(R.drawable.ic_tv_back, stringResource(R.string.tv_back), { vm.tvKey(TvKey.BACK) }, height = 72.dp)
+                CaptionKey(R.drawable.ic_home, stringResource(R.string.tv_home), { vm.tvKey(TvKey.HOME) }, height = 72.dp)
+                CaptionKey(R.drawable.ic_menu, stringResource(R.string.tv_menu), { vm.tvKey(TvKey.MENU) }, height = 72.dp)
+            }
         }
     }
     Sheet(digits, { digits = false }, stringResource(R.string.tv_numbers)) {
-        Grid((1..9).toList(), 3) { n -> WordKey(n.toString(), { vm.tvKey(TvKey.digit(n)) }, Modifier.weight(1f), minHeight = 58.dp, style = Words.title) }
+        Grid((1..9).toList(), 3) { n -> WordKey(n.toString(), { vm.tvKey(TvKey.digit(n)) }, Modifier, minHeight = 58.dp, style = Words.title) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SignKey(R.drawable.ic_backspace, stringResource(R.string.k_backspace), { vm.tvKey(TvKey.BACKSPACE) }, Modifier.weight(1f).height(61.dp))
             WordKey("0", { vm.tvKey(TvKey.D0) }, Modifier.weight(1f), minHeight = 58.dp, style = Words.title)
@@ -292,18 +306,21 @@ private val USUAL = listOf(
     TvApp("org.xbmc.kodi", "Kodi", "market://launch?id=org.xbmc.kodi")
 )
 
+/** Apps the TV told about; an Android TV can also be asked for well-known ones. */
+private fun appsOf(state: TvUiState): List<TvApp> =
+    if (state.device?.kind != DeviceKind.ANDROID_TV) state.tv.apps else state.tv.apps + USUAL.filter { u -> state.tv.apps.none { it.id == u.id } }
+
 /** Apps of the TV. */
 @Composable
 fun AppsSection(vm: MainViewModel, modifier: Modifier = Modifier) {
     val state by vm.tvState.collectAsStateWithLifecycle()
     var opening by rememberSaveable { mutableStateOf(false) }
-    val known = state.tv.apps
     val android = state.device?.kind == DeviceKind.ANDROID_TV
-    val apps = if (android) known + USUAL.filter { u -> known.none { it.id == u.id } } else known
+    val apps = appsOf(state)
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (apps.isEmpty()) Note(stringResource(R.string.apps_empty))
         Grid(apps, 3) { app ->
-            Tile(iconOf(app), app.name, { vm.launch(app) }, Modifier.weight(1f), if (app.id == state.tv.app) KeyKind.MAIN else KeyKind.PLAIN)
+            Tile(iconOf(app), app.name, { vm.launch(app) }, Modifier, if (app.id == state.tv.app) KeyKind.MAIN else KeyKind.PLAIN)
         }
         WordKey(stringResource(R.string.apps_site), { opening = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_globe, minHeight = 52.dp)
         if (android) Note(stringResource(R.string.apps_note))

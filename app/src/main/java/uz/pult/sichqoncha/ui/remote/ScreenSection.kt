@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withTimeoutOrNull
+import uz.pult.engine.Keys
 import uz.pult.engine.MouseButton
 import uz.pult.engine.ScreenView
 import uz.pult.sichqoncha.R
@@ -72,8 +75,25 @@ private const val DEFAULT_RATIO = 16f / 9f
 
 /** The computer screen on the phone: touch works where the finger lands. */
 @Composable
-fun ScreenSection(vm: MainViewModel, onFull: () -> Unit, modifier: Modifier = Modifier) {
+fun ScreenSection(vm: MainViewModel, onFull: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     var typing by rememberSaveable { mutableStateOf(false) }
+    if (compact) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (typing) TypingField(vm, autoFocus = true)
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiveScreen(vm, Modifier.weight(1f).fillMaxHeight().clip(Shapes.key))
+                Column(Modifier.width(62.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SignKey(R.drawable.ic_full, stringResource(R.string.screen_full), onFull, Modifier.fillMaxWidth().weight(1f))
+                    SignKey(
+                        R.drawable.ic_keyboard, stringResource(if (typing) R.string.typing_hide else R.string.typing_show), { typing = !typing },
+                        Modifier.fillMaxWidth().weight(1f), if (typing) KeyKind.MAIN else KeyKind.PLAIN
+                    )
+                    SignKey(R.drawable.ic_enter, stringResource(R.string.k_enter), { vm.stroke(0, Keys.ENTER) }, Modifier.fillMaxWidth().weight(1f))
+                }
+            }
+        }
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         val picture = vm.screen.collectAsStateWithLifecycle().value.bitmap
         LiveScreen(
