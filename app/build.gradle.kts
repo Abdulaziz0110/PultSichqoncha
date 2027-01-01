@@ -31,8 +31,9 @@ android {
         applicationId = "uz.pult.sichqoncha"
         minSdk = 26
         targetSdk = 35
+        // The number of the build on GitHub: every new one can be installed over the last.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.takeIf { it.isNotBlank() }?.toIntOrNull()?.plus(1) ?: 2
-        versionName = "4.0.0"
+        versionName = "4.0.$versionCode"
         // Where the app looks for its updates.
         buildConfigField("String", "REPO", "\"Abdulaziz0110/PultSichqoncha\"")
     }

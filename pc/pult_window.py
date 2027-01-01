@@ -10,20 +10,19 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 TITLE = "Pult Sichqoncha"
-NAVY = "#151B3D"
-NAVY_SOFT = "#AEB6E0"
-AMBER = "#FFB52E"
-GREEN = "#5FD38A"
-PAGE = "#F3F4F9"
-CARD = "#FFFFFF"
-INK = "#1B2033"
-MUTED = "#5C6280"
-INDIGO = "#3446B8"
-INDIGO_DARK = "#28389B"
-LINE = "#D9DCEA"
-FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+# Ranglar telefondagi ilova bilan bir xil: uzaytirgich va rezina klavishlar.
+STRIP, STRIP_EDGE, ON_STRIP = "#FF6A13", "#C24A00", "#17181A"
+PAGE, INK, MUTED = "#E4E8EB", "#17181A", "#50575E"
+KEY, KEY_EDGE = "#FCFDFD", "#B9C1C8"
+MAT, MAT_EDGE, ON_MAT, ON_MAT_MUTED = "#2A2E33", "#17191C", "#F3F5F7", "#B4BCC4"
+OFF = "#4A5158"
+FONT = "Play"
+SCALES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5)
+WIDTH = 480
 POLL_MS = 250
 MAX_MESSAGES = 200
+# run() answers this when the program has to start again: a newer one has come from the phone.
+RESTART = 77
 
 
 def resource(name):
@@ -71,15 +70,19 @@ def _show_window(handle):
     user32.SetForegroundWindow(ctypes.c_void_p(handle))
 
 
-def _start_app(make_app, log, minimized):
+def _start_app(make_app, log, minimized, after_update):
     """Starts the links. When an older copy is running it is shown, or replaced after a question."""
-    try:
-        app = make_app(log)
-        app.start()
-        return app
-    except OSError:
-        if minimized:
-            return None
+    # Right after an update the version before is still closing.
+    for left in range(40 if after_update else 0, -1, -1):
+        try:
+            app = make_app(log)
+            app.start()
+            return app
+        except OSError:
+            if left:
+                time.sleep(0.5)
+    if minimized:
+        return None
     others = _windows_of_other_copies() if sys.platform == "win32" else []
     if others and os.path.normcase(others[0][2]) == os.path.normcase(sys.executable):
         _show_window(others[0][0])
@@ -109,26 +112,121 @@ def _start_app(make_app, log, minimized):
 # Window
 # ---------------------------------------------------------------------------------------------
 
-class FlatButton(tk.Label):
-    def __init__(self, parent, text, command, primary=False, **options):
-        self.command = command
-        self.colors = (INDIGO, INDIGO_DARK, "#FFFFFF") if primary else ("#E7E9F5", "#D8DCF0", INK)
-        super().__init__(parent, text=text, bg=self.colors[0], fg=self.colors[2], cursor="hand2", takefocus=1, **options)
-        self.bind("<Button-1>", lambda event: self.command())
+def _mix(a, b, share):
+    """Colour between [a] and [b]; share 0 gives a, 1 gives b."""
+    pairs = [(int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5)]
+    return "#%02x%02x%02x" % tuple(int(round(x + (y - x) * share)) for x, y in pairs)
+
+
+def rubber(width, height, face, edge, back, radius, lip=0, sink=0):
+    """Picture of a key: rounded, with a lip below it. Tk itself draws round corners with steps."""
+    image = tk.PhotoImage(width=width, height=height)
+    image.put(back, to=(0, 0, width, height))
+
+    def plate(color, top, bottom, behind):
+        image.put(color, to=(0, top + radius, width, bottom - radius))
+        image.put(color, to=(radius, top, width - radius, bottom))
+        for y in range(radius):
+            for x in range(radius):
+                away = ((radius - x - 0.5) ** 2 + (radius - y - 0.5) ** 2) ** 0.5
+                share = min(1.0, max(0.0, radius - away + 0.5))
+                if share <= 0:
+                    continue
+                for px, py, below in ((x, top + y, behind[0]), (width - 1 - x, top + y, behind[0]),
+                                      (x, bottom - 1 - y, behind[1]), (width - 1 - x, bottom - 1 - y, behind[1])):
+                    image.put(_mix(below, color, share), to=(px, py))
+
+    if lip:
+        plate(edge, lip, height, (back, back))
+        plate(face, sink, height - lip + sink, (back, edge))
+    else:
+        plate(face, 0, height, (back, back))
+    return image
+
+
+class RubberKey(tk.Canvas):
+    def __init__(self, window, parent, text, command, main=False, height=54):
+        px = window.px
+        self.command, self.window = command, window
+        self.size = (px(WIDTH - 32), px(height))
+        face, edge = (STRIP, STRIP_EDGE) if main else (KEY, KEY_EDGE)
+        self.up = rubber(self.size[0], self.size[1], face, edge, PAGE, px(10), px(3))
+        self.down = rubber(self.size[0], self.size[1], face, edge, PAGE, px(10), px(3), px(3))
+        super().__init__(parent, width=self.size[0], height=self.size[1], bg=PAGE, highlightthickness=0, bd=0,
+                         cursor="hand2", takefocus=1)
+        self.face = self.create_image(0, 0, image=self.up, anchor="nw")
+        self.words = self.create_text(self.size[0] // 2, (self.size[1] - px(3)) // 2, text=text, fill=INK,
+                                      font=window.font(17, True))
+        self.bind("<ButtonPress-1>", lambda event: self.press(True))
+        self.bind("<ButtonRelease-1>", self.release)
         self.bind("<Return>", lambda event: self.command())
         self.bind("<space>", lambda event: self.command())
-        self.bind("<Enter>", lambda event: self.configure(bg=self.colors[1]))
-        self.bind("<Leave>", lambda event: self.configure(bg=self.colors[0]))
+        # The keyboard user sees where he is.
+        self.bind("<FocusIn>", lambda event: self.itemconfigure(self.words, font=window.font(17, True) + ("underline",)))
+        self.bind("<FocusOut>", lambda event: self.itemconfigure(self.words, font=window.font(17, True)))
+
+    def press(self, down):
+        self.itemconfigure(self.face, image=self.down if down else self.up)
+        self.coords(self.words, self.size[0] // 2, (self.size[1] - self.window.px(3)) // 2 + (self.window.px(3) if down else 0))
+
+    def release(self, event):
+        self.press(False)
+        if 0 <= event.x < self.size[0] and 0 <= event.y < self.size[1]:
+            self.command()
+
+
+class RockerLine(tk.Canvas):
+    """A line with the switch of a power strip."""
+
+    def __init__(self, window, parent, text, command):
+        px = window.px
+        self.command, self.on = command, None
+        width, height = px(WIDTH - 32), px(56)
+        super().__init__(parent, width=width, height=height, bg=PAGE, highlightthickness=0, bd=0, cursor="hand2", takefocus=1)
+        self.plate = rubber(width, height, KEY, KEY, PAGE, px(10))
+        self.create_image(0, 0, image=self.plate, anchor="nw")
+        self.words = self.create_text(px(14), height // 2, text=text, fill=INK, font=window.font(16, True), anchor="w")
+        w, h, pad = px(58), px(32), px(3)
+        self.frame = rubber(w, h, MAT_EDGE, MAT_EDGE, KEY, px(8))
+        half = (w - 2 * pad) // 2
+        x, y = width - px(14) - w, (height - h) // 2
+        self.create_image(x, y, image=self.frame, anchor="nw")
+        self.states = {}
+        for on in (False, True):
+            face = STRIP if on else OFF
+            self.states[on] = (rubber(2 * half, h - 2 * pad, face, face, MAT_EDGE, px(5)),
+                               rubber(half, h - 2 * pad, _mix(face, "#000000", 0.28), face, MAT_EDGE, px(5)),
+                               x + pad + (half if on else 0), ON_STRIP if on else ON_MAT)
+        self.back = self.create_image(x + pad, y + pad, anchor="nw")
+        self.half = self.create_image(x + pad, y + pad, anchor="nw")
+        r = px(5)
+        cx, cy = x + pad + half // 2, y + h // 2
+        self.ring = self.create_oval(cx - r, cy - r, cx + r, cy + r, width=px(2))
+        cx += half
+        self.line = self.create_line(cx, cy - r, cx, cy + r, width=px(2))
+        self.top = y + pad
+        for event in ("<Button-1>", "<Return>", "<space>"):
+            self.bind(event, lambda e: self.command(not self.on))
+
+    def show(self, on):
+        if on == self.on:
+            return
+        self.on = on
+        back, half, x, mark = self.states[on]
+        self.itemconfigure(self.back, image=back)
+        self.itemconfigure(self.half, image=half)
+        self.coords(self.half, x, self.top)
+        self.itemconfigure(self.ring, outline=mark)
+        self.itemconfigure(self.line, fill=mark)
 
 
 class Window(object):
     def __init__(self, root, app, messages):
-        self.root = root
-        self.app = app
-        self.messages = messages
-        self.shown = None
-        self.last_status = None
-        self.k = max(1.0, root.winfo_fpixels("1i") / 96.0)
+        self.root, self.app, self.messages = root, app, messages
+        self.shown = self.last_status = None
+        k = root.winfo_fpixels("1i") / 96.0
+        self.k = min(SCALES, key=lambda scale: abs(scale - k))
+        self.code = 0
         self.build()
         self.poll()
 
@@ -136,88 +234,46 @@ class Window(object):
         return int(round(value * self.k))
 
     def font(self, size, bold=False):
-        return (FONT, size, "bold") if bold else (FONT, size)
+        # A negative size is in pixels: letters and pictures grow together.
+        return (FONT, -self.px(size)) + (("bold",) if bold else ())
 
     def build(self):
         px, root = self.px, self.root
         root.configure(bg=PAGE)
-        head = tk.Frame(root, bg=NAVY)
-        head.pack(fill="x")
-        row = tk.Frame(head, bg=NAVY)
-        row.pack(fill="x", padx=px(24), pady=(px(22), px(20)))
-        self.lamp = tk.Canvas(row, width=px(44), height=px(44), bg=NAVY, highlightthickness=0)
-        self.lamp.pack(side="left", padx=(0, px(16)))
-        texts = tk.Frame(row, bg=NAVY)
-        texts.pack(side="left", fill="x", expand=True)
-        self.title = tk.Label(texts, bg=NAVY, fg="#FFFFFF", font=self.font(16, True), anchor="w")
-        self.title.pack(fill="x")
-        self.subtitle = tk.Label(texts, bg=NAVY, fg=NAVY_SOFT, font=self.font(10), anchor="w", justify="left",
-                                 wraplength=px(360))
-        self.subtitle.pack(fill="x")
-
+        self.heads = {state: tk.PhotoImage(file=resource(os.path.join("art", "head-%s-%d.png" % (state, round(self.k * 100)))))
+                      for state in ("in", "out")}
+        self.head = tk.Canvas(root, width=px(WIDTH), height=px(136), bg=PAGE, highlightthickness=0, bd=0)
+        self.head.pack()
+        self.strip = self.head.create_image(0, 0, anchor="nw")
+        self.title = self.head.create_text(px(102), px(40), anchor="w", fill=ON_STRIP, font=self.font(23, True))
+        self.subtitle = self.head.create_text(px(102), px(68), anchor="w", fill=ON_STRIP, font=self.font(15))
         self.body = tk.Frame(root, bg=PAGE)
-        self.body.pack(fill="both", expand=True, padx=px(20), pady=px(16))
+        self.body.pack(fill="both", expand=True, padx=px(16), pady=(0, px(12)))
 
-        self.steps = self.card(self.body)
-        tk.Label(self.steps, text="Telefonni ulash", bg=CARD, fg=INK, font=self.font(12, True), anchor="w").pack(fill="x")
-        tk.Label(self.steps, bg=CARD, fg=INK, font=self.font(10), anchor="w", justify="left", wraplength=px(410),
-                 text="1. Telefon va kompyuter bitta Wi-Fi tarmog'ida bo'lsin.\n"
-                      "2. Telefonda Pult Sichqoncha ilovasini oching.\n"
-                      "Shu yetarli: dastur telefonga o'zi ulanadi.").pack(fill="x", pady=(px(4), px(10)))
+        # While waiting: what to do in the phone, and the code for the other way.
+        width, height = px(WIDTH - 32), px(122)
+        self.waiting = tk.Canvas(self.body, width=width, height=height, bg=PAGE, highlightthickness=0, bd=0)
+        self.mat = rubber(width, height, MAT, MAT, PAGE, px(16))
+        self.waiting.create_image(0, 0, image=self.mat, anchor="nw")
+        self.waiting.create_text(px(18), px(26), text="O'zi ulanmasa, telefonda shu kodni yozing", anchor="w",
+                                 fill=ON_MAT_MUTED, font=self.font(14))
         code = self.app.code
-        line = tk.Frame(self.steps, bg=CARD)
-        line.pack(fill="x")
-        tk.Label(line, text="O'zi ulanmasa, telefonda shu kodni kiriting:", bg=CARD, fg=MUTED,
-                 font=self.font(9), anchor="w").pack(fill="x")
-        tk.Label(line, text=code[:3] + " " + code[3:], bg=CARD, fg=INDIGO, font=self.font(22, True), anchor="w").pack(side="left")
-        self.address = tk.Label(line, bg=CARD, fg=MUTED, font=self.font(9), anchor="e", justify="right")
-        self.address.pack(side="right")
+        self.waiting.create_text(px(18), px(74), text=code[:3] + " " + code[3:], anchor="w", fill=ON_MAT, font=self.font(44, True))
+        self.address = self.waiting.create_text(width - px(18), px(74), anchor="e", justify="right", fill=ON_MAT_MUTED,
+                                                font=self.font(14))
 
-        self.actions = self.card(self.body)
-        FlatButton(self.actions, "Telefonga fayl yuborish", self.choose_files, primary=True, font=self.font(11, True),
-                   pady=px(9)).pack(fill="x")
-        FlatButton(self.actions, "Telefondan kelgan fayllar", self.open_folder, font=self.font(10),
-                   pady=px(8)).pack(fill="x", pady=(px(8), 0))
-
-        self.options = self.card(self.body)
-        self.auto = tk.BooleanVar(value=False)
-        tk.Checkbutton(self.options, text="Kompyuter yoqilganda dastur o'zi ochilsin", variable=self.auto,
-                       command=lambda: self.app.set_autostart(self.auto.get()), bg=CARD, fg=INK, activebackground=CARD,
-                       selectcolor=CARD, font=self.font(10), anchor="w", bd=0, highlightthickness=0).pack(fill="x")
-        tk.Label(self.options, bg=CARD, fg=MUTED, font=self.font(9), anchor="w", justify="left", wraplength=px(410),
-                 text="Yoqsangiz, bu faylni ko'chirmang va o'chirmang.").pack(fill="x")
-
-        self.message = tk.Label(self.body, bg=PAGE, fg=MUTED, font=self.font(9), anchor="w", justify="left",
-                                wraplength=px(440))
+        self.send = RubberKey(self, self.body, "Telefonga fayl yuborish", self.choose_files, main=True, height=58)
+        self.folder = RubberKey(self, self.body, "Kelgan fayllar", self.open_folder, height=52)
+        self.auto = RockerLine(self, self.body, "Windows bilan birga ochilsin", self.app.set_autostart)
+        self.message = tk.Label(self.body, bg=PAGE, fg=MUTED, font=self.font(13), anchor="w", justify="left",
+                                wraplength=px(WIDTH - 36))
         self.message.pack(side="bottom", fill="x")
 
-    def card(self, parent):
-        outer = tk.Frame(parent, bg=LINE)
-        inner = tk.Frame(outer, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=1, pady=1)
-        content = tk.Frame(inner, bg=CARD)
-        content.pack(fill="both", expand=True, padx=self.px(16), pady=self.px(12))
-        content.outer = outer
-        return content
-
     def layout(self, connected):
-        for part in (self.steps, self.actions, self.options):
-            part.outer.pack_forget()
-        for part in ((self.actions, self.options) if connected else (self.steps, self.options)):
-            part.outer.pack(fill="x", pady=(0, self.px(12)))
-
-    def draw_lamp(self, connected):
-        px, lamp = self.px, self.lamp
-        color = GREEN if connected else AMBER
-        lamp.delete("all")
-        lamp.create_oval(px(2), px(2), px(42), px(42), outline=color, width=px(2))
-        if connected:
-            lamp.create_line(px(13), px(23), px(20), px(30), px(32), px(15), fill=color, width=px(4),
-                             capstyle="round", joinstyle="round")
-        else:
-            for i in range(3):
-                x = 13 + 9 * i
-                lamp.create_oval(px(x - 2), px(20), px(x + 2), px(24), fill=color, outline=color)
+        for part in (self.waiting, self.send, self.folder, self.auto):
+            part.pack_forget()
+        for part in ((self.send, self.folder, self.auto) if connected else (self.waiting, self.auto)):
+            part.pack(pady=(0, self.px(10)))
 
     def poll(self):
         while True:
@@ -225,22 +281,24 @@ class Window(object):
                 self.message.configure(text=self.messages.get_nowait())
             except queue.Empty:
                 break
+        if self.app.restarting.is_set():
+            self.code = RESTART
+            self.root.quit()
+            return
         status = self.app.status()
         if status != self.last_status:
             self.last_status = status
             connected = status[0] != "wait"
-            self.draw_lamp(connected)
-            self.title.configure(text="Telefon ulandi" if connected else "Telefon kutilmoqda")
-            self.subtitle.configure(text="Endi kompyuterni telefondan boshqaring."
-                                    if connected else "Telefonda ilovani ochsangiz, o'zi ulanadi.")
+            self.head.itemconfigure(self.strip, image=self.heads["in" if connected else "out"])
+            self.head.itemconfigure(self.title, text="Telefon ulandi" if connected else "Telefon kutilmoqda")
+            self.head.itemconfigure(self.subtitle, text="Kompyuterni telefondan boshqaring" if connected
+                                    else "Telefonda Pult Sichqoncha ilovasini oching")
             if connected != self.shown:
                 self.shown = connected
                 self.layout(connected)
             if not connected:
-                self.address.configure(text="\n".join(self.app.addresses()[:3]))
-        enabled = self.app.autostart_enabled()
-        if self.auto.get() != enabled:
-            self.auto.set(enabled)
+                self.waiting.itemconfigure(self.address, text="\n".join(self.app.addresses()[:3]))
+        self.auto.show(self.app.autostart_enabled())
         self.root.after(POLL_MS, self.poll)
 
     def choose_files(self):
@@ -255,13 +313,28 @@ class Window(object):
             os.startfile(folder)
 
 
-def run(make_app, minimized):
+def _load_fonts():
+    """Play comes with the program and is known only to it."""
+    if sys.platform != "win32":
+        return
+    gdi32 = ctypes.WinDLL("gdi32")
+    for name in ("play_400.ttf", "play_700.ttf"):
+        for folder in ("", os.path.join("..", "app", "src", "main", "res", "font")):
+            path = resource(os.path.join(folder, name))
+            if os.path.exists(path):
+                gdi32.AddFontResourceExW(ctypes.c_wchar_p(path), 0x10, None)
+                break
+
+
+def run(make_app, minimized, after_update=False):
+    """Shows the window until it is closed (0) or the program has to start again (RESTART)."""
     if sys.platform == "win32":
         try:
             ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)
             ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID("uz.pult.sichqoncha")
         except (OSError, AttributeError):
             pass
+    _load_fonts()
     messages = queue.Queue(MAX_MESSAGES)
 
     def log(text):
@@ -272,7 +345,7 @@ def run(make_app, minimized):
 
     root = tk.Tk()
     root.withdraw()
-    app = _start_app(make_app, log, minimized)
+    app = _start_app(make_app, log, minimized, after_update)
     if app is None:
         root.destroy()
         return 1
@@ -282,12 +355,15 @@ def run(make_app, minimized):
     except tk.TclError:
         pass
     window = Window(root, app, messages)
-    root.geometry("%dx%d" % (window.px(480), window.px(420)))
-    root.minsize(window.px(480), window.px(420))
+    # High enough for everything that is shown while connected.
+    size = (window.px(WIDTH), window.px(136 + 58 + 52 + 56 + 3 * 10 + 46))
+    root.geometry("%dx%d" % size)
+    root.resizable(False, False)
     if minimized:
         root.iconify()
     else:
         root.deiconify()
     root.mainloop()
     app.stop()
-    return 0
+    root.destroy()
+    return window.code

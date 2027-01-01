@@ -7,6 +7,7 @@ python3 tools/art/gen.py PHOSPHOR SHRIFT
 """
 import os
 import re
+import subprocess
 import sys
 
 from fontTools import subset
@@ -112,7 +113,48 @@ def fonts(source):
         font.save("%s/play_%s.ttf" % (folder, weight))
 
 
+# ---------------------------------------------------------------- kompyuter dasturi
+
+PC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "pc", "art")
+SCALES = (100, 125, 150, 175, 200, 250)
+PHONE = "M176 16H80A24 24 0 0 0 56 40V216A24 24 0 0 0 80 240H176A24 24 0 0 0 200 216V40A24 24 0 0 0 176 16ZM80 32H176A8 8 0 0 1 184 40V184H72V40A8 8 0 0 1 80 32Z"
+
+
+def png(svg, path, width):
+    subprocess.run(["rsvg-convert", "-w", str(width), "-o", path], input=svg.encode(), check=True)
+
+
+def computer():
+    """Oyna sarlavhasi: ilovadagidek uzaytirgich, vilka faqat telefon ulanganda rozetkada turadi."""
+    os.makedirs(PC, exist_ok=True)
+    for state, inside in (("in", True), ("out", False)):
+        top, shift = (96, 0) if inside else (106, 6)
+        x = 54 + shift
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 136"><rect width="480" height="136" fill="#E4E8EB"/>'
+        svg += '<path d="M0 0H480V78A22 22 0 0 1 458 100H22A22 22 0 0 1 0 78Z" fill="#FF6A13"/>'
+        svg += '<circle cx="54" cy="50" r="30" fill="%s"/>' % ("#17191C" if inside else "#E25500")
+        svg += '<g transform="translate(36.5 32.5) scale(0.137)"><path d="%s" fill="%s" fill-rule="evenodd"/></g>' % (PHONE, "#FF6A13" if inside else "#17181A")
+        svg += '<g stroke="#2A2E33" fill="none" stroke-linecap="round"><path d="M%g %gV%g M%g %gV%g" stroke-width="3"/>' % (x - 5, top - 6, top + 2, x + 5, top - 6, top + 2)
+        svg += '<path d="M%g %gC%g 142 %g 132 %g 124C%g 112 236 100 236 140" stroke-width="5"/></g>' % (x, top + 13, x, x + 44, x + 76, x + 116)
+        svg += '<rect x="%g" y="%g" width="24" height="13" rx="4.5" fill="#2A2E33"/></svg>' % (x - 12, top)
+        for scale in SCALES:
+            png(svg, "%s/head-%s-%d.png" % (PC, state, scale), 480 * scale // 100)
+    dark = '<path d="%s" fill="none" stroke="#17181A" stroke-width="4.6" stroke-linecap="round"/>' % CORD
+    dark += "".join('<path d="%s" stroke="#17181A" stroke-width="2.8" stroke-linecap="round"/>' % d for d in PRONGS)
+    dark += '<path d="%s" fill="#17181A"/><path d="%s" fill="#17181A"/><path d="%s" fill="#FF6A13"/>' % (PLUG, MOUSE, WHEEL)
+    icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 9 84 84"><rect x="12" y="9" width="84" height="84" rx="19" fill="#FF6A13"/>%s</svg>' % dark
+    from PIL import Image
+    sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+    pictures = []
+    for size in sizes:
+        png(icon, "/tmp/pult-%d.png" % size, size)
+        pictures.append(Image.open("/tmp/pult-%d.png" % size).convert("RGBA"))
+    pictures[-1].save(os.path.join(PC, "..", "pult.ico"), sizes=[(s, s) for s in sizes], append_images=pictures[:-1])
+    png(icon, os.path.join(PC, "..", "pult.png"), 64)
+
+
 if __name__ == "__main__":
     icons(sys.argv[1])
     launcher()
     fonts(sys.argv[2])
+    computer()
