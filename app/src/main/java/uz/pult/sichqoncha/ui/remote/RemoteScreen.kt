@@ -214,11 +214,11 @@ fun RemoteScreen(vm: MainViewModel, onNavigate: (String) -> Unit) {
 private fun wordFor(link: LinkState, info: PcInfo?): String = when (link.phase) {
     LinkPhase.CONNECTED -> {
         val battery = info?.battery
-        if (battery != null) stringResource(R.string.state_on_battery, battery) else stringResource(R.string.state_on)
+        if (battery != null) stringResource(R.string.link_on_battery, battery) else stringResource(R.string.link_on)
     }
-    LinkPhase.CONNECTING -> stringResource(R.string.state_coming)
-    LinkPhase.WAITING -> stringResource(R.string.state_waiting)
-    LinkPhase.OFF -> stringResource(R.string.state_off)
+    LinkPhase.CONNECTING -> stringResource(R.string.link_coming)
+    LinkPhase.WAITING -> stringResource(R.string.link_waiting)
+    LinkPhase.OFF -> stringResource(R.string.link_off)
 }
 
 @Composable

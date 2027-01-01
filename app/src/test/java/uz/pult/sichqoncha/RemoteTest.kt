@@ -249,12 +249,18 @@ class RemoteTest {
     fun everyKeyOfEveryPage() {
         computer()
         phone.app.settings.saveButton(MyButton("b", "Sinov", 2, listOf(Step.Wait(1))))
-        val leave = setOf("Ulanish", "Orqaga", "KOMPYUTER Ulangan, batareya 87%")
+        val leave = setOf("Ulanish", "Orqaga", "KOMPYUTER")
         val pressed = HashSet<String>()
+        val missed = ArrayList<String>()
         fun press(names: List<String>, home: () -> Unit) {
             for (name in names.filter { it !in leave && it != "?" }.distinct()) {
                 if (!phone.can(name)) home()
-                if (!phone.can(name)) continue
+                // Another group of keys may have been chosen meanwhile.
+                for (group in listOf("Asosiy", "YouTube", "Klaviaturani yopish")) if (!phone.can(name) && phone.can(group)) phone.tap(group)
+                if (!phone.can(name)) {
+                    missed.add(name)
+                    continue
+                }
                 phone.tap(name)
                 phone.pass(250)
                 pressed.add(name)
@@ -289,7 +295,9 @@ class RemoteTest {
         }
         front()
         assertTrue(phone.app.hub.state.value.connected)
-        assertTrue("bosilgani: ${pressed.size}", pressed.size > 110)
+        println("bosildi: ${pressed.size}: $pressed")
+        assertEquals("bosilmay qolgani", emptyList<String>(), missed)
+        assertTrue("bosilgani: ${pressed.size}", pressed.size > 85)
     }
 
     @Test

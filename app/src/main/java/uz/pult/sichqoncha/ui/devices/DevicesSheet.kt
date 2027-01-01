@@ -96,8 +96,8 @@ fun DevicesSheet(vm: MainViewModel, open: Boolean, onClose: () -> Unit, onNaviga
         for (device in devices) {
             val on = device.id == link.deviceId && link.connected
             val word = when {
-                on -> stringResource(R.string.state_on)
-                device.id == link.deviceId && link.phase != LinkPhase.OFF -> stringResource(R.string.state_coming)
+                on -> stringResource(R.string.link_on)
+                device.id == link.deviceId && link.phase != LinkPhase.OFF -> stringResource(R.string.link_coming)
                 else -> kindName(device.kind)
             }
             Line(device.name, icon = iconOf(device.kind), note = word, noteColor = if (on) LocalLook.current.good else LocalLook.current.muted, iconOn = on, onClick = {

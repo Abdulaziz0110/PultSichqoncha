@@ -129,6 +129,6 @@ private fun CodePlate(busy: Boolean, wrong: Boolean, onCode: (String) -> Unit) {
             KeyboardActions(onDone = { if (code.length == AndroidTvPairing.CODE_LENGTH) onCode(code) }), wrong = wrong, style = Words.code
         )
         if (wrong) Note(stringResource(R.string.tv_wrong_code), color = look.bad)
-        MainKey(stringResource(if (busy) R.string.state_coming else R.string.connect), { onCode(code) }, enabled = code.length == AndroidTvPairing.CODE_LENGTH && !busy)
+        MainKey(stringResource(if (busy) R.string.link_coming else R.string.connect), { onCode(code) }, enabled = code.length == AndroidTvPairing.CODE_LENGTH && !busy)
     }
 }

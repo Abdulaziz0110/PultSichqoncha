@@ -228,6 +228,6 @@ fun PcCodePage(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
         Field(code, { text -> code = text.filter { it.isDigit() }.take(NetProtocol.CODE_LENGTH) }, stringResource(R.string.pc_code), Modifier.fillMaxWidth(), KeyboardOptions(keyboardType = KeyboardType.NumberPassword), style = Words.code)
         if (error != null) Notice(stringResource(error), Tone.BAD)
         val busy = state.status == NetStatus.CONNECTING
-        MainKey(stringResource(if (busy) R.string.state_coming else R.string.connect), { vm.connectNetwork(host, code) }, icon = R.drawable.ic_plugs, enabled = host.isNotBlank() && code.length == NetProtocol.CODE_LENGTH && !busy)
+        MainKey(stringResource(if (busy) R.string.link_coming else R.string.connect), { vm.connectNetwork(host, code) }, icon = R.drawable.ic_plugs, enabled = host.isNotBlank() && code.length == NetProtocol.CODE_LENGTH && !busy)
     }
 }

@@ -288,6 +288,43 @@ abstract class Pictures(private val folder: String, private val fontScale: Float
     }
 }
 
+/** Keys outside the app: on the home screen and in the notification. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = TestApp::class, qualifiers = "w360dp-h740dp-xhdpi")
+class OutsidePictures {
+    private fun draw(context: android.content.Context, views: android.widget.RemoteViews, width: Int, height: Int, name: String, back: Int) {
+        val d = context.resources.displayMetrics.density
+        val frame = android.widget.FrameLayout(context).apply { setBackgroundColor(back) }
+        val view = views.apply(context, frame)
+        val pad = (12 * d).toInt()
+        frame.setPadding(pad, pad, pad, pad)
+        frame.addView(view, android.widget.FrameLayout.LayoutParams((width * d).toInt(), (height * d).toInt()))
+        val w = (width * d).toInt() + 2 * pad
+        val h = (height * d).toInt() + 2 * pad
+        frame.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, w, h)
+        val picture = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        frame.draw(android.graphics.Canvas(picture))
+        File("build/screens/tashqari").mkdirs()
+        File("build/screens/tashqari/$name.png").outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun outside() {
+        assumeTrue(System.getenv("PICTURES") != null)
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<TestApp>()
+        app.container.settings.remember(uz.pult.sichqoncha.data.Device("x", uz.pult.sichqoncha.data.DeviceKind.LG_TV, "LG oshxona", "1.2.3.4"))
+        for (night in listOf(false, true)) {
+            val config = android.content.res.Configuration(app.resources.configuration).apply {
+                uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
+            }
+            val context = app.createConfigurationContext(config)
+            draw(context, uz.pult.sichqoncha.outside.PultWidget.views(app), 336, 84, "vidjet-$night", 0xFF6B8CAE.toInt())
+            draw(context, uz.pult.sichqoncha.outside.OutsideKey.notification(app), 312, 44, "xabar-$night", if (night) 0xFF1F1F1F.toInt() else 0xFFFFFFFF.toInt())
+        }
+    }
+}
+
 /** The phone held sideways. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = TestApp::class, qualifiers = "w740dp-h360dp-land-xhdpi")

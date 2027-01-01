@@ -16,7 +16,7 @@ class PultTile : TileService() {
         val link = (application as PultApp).container.hub.state.value
         tile.state = if (link.connected) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.tile_name)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = if (link.connected) link.name else getString(R.string.state_off)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = if (link.connected) link.name else getString(R.string.link_off)
         tile.updateTile()
     }
 

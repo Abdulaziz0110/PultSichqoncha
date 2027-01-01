@@ -43,8 +43,8 @@ class LookTest {
     fun coloursOfResourcesAreTheSame() {
         fun check(c: Context, l: Look) {
             for ((id, color) in mapOf(
-                R.color.strip to l.strip, R.color.on_strip to l.onStrip, R.color.strip_edge to l.stripEdge, R.color.body to l.body, R.color.ink to l.ink, R.color.key to l.key,
-                R.color.key_edge to l.keyEdge, R.color.mat to l.mat, R.color.mat_dot to l.matDot, R.color.mat_edge to l.matEdge, R.color.on_mat to l.onMat
+                R.color.strip to l.strip, R.color.on_strip to l.onStrip, R.color.strip_edge to l.stripEdge, R.color.body to l.body, R.color.ink to l.ink, R.color.plate_key to l.plateKey,
+                R.color.plate_key_edge to l.plateKeyEdge, R.color.mat to l.mat, R.color.mat_dot to l.matDot, R.color.mat_edge to l.matEdge, R.color.on_mat to l.onMat
             )) assertEquals(c.resources.getResourceEntryName(id), Integer.toHexString(color.toArgb()), Integer.toHexString(c.getColor(id)))
         }
         check(context, LightLook)

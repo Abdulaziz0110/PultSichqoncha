@@ -358,7 +358,7 @@ enum class Tone { GOOD, BAD, PLAIN }
 
 /** A message that stays in the page. */
 @Composable
-fun Notice(text: String, tone: Tone = Tone.PLAIN, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit = {}) {
+fun Notice(text: String, tone: Tone = Tone.PLAIN, content: @Composable ColumnScope.() -> Unit = {}) {
     val look = LocalLook.current
     val (back, front, icon) = when (tone) {
         Tone.GOOD -> Triple(look.good, look.onGood, R.drawable.ic_check)
@@ -366,7 +366,7 @@ fun Notice(text: String, tone: Tone = Tone.PLAIN, modifier: Modifier = Modifier,
         Tone.PLAIN -> Triple(look.key, look.ink, R.drawable.ic_info)
     }
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clip(Shapes.key)
             .background(back)

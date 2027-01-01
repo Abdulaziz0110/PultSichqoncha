@@ -196,7 +196,7 @@ class Phone(val rule: Rule) {
     fun keys(): List<String> = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { nameOf(it) }
 
     private fun nameOf(n: SemanticsNode): String =
-        n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: "?"
+        n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: "?"
 
     fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

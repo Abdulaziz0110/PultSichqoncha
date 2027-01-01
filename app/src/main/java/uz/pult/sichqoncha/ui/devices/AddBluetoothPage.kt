@@ -123,7 +123,7 @@ fun AddBluetoothPage(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit, 
             Heading(stringResource(R.string.bt_paired))
             for (device in paired) Line(
                 device.name, icon = if (device.isComputer) R.drawable.ic_laptop else R.drawable.ic_bluetooth,
-                note = if (status == HidStatus.CONNECTING && state.hostAddress == device.address) stringResource(R.string.state_coming) else null,
+                note = if (status == HidStatus.CONNECTING && state.hostAddress == device.address) stringResource(R.string.link_coming) else null,
                 onClick = { vm.connectHid(device.address) }
             ) {
                 SignKey(R.drawable.ic_trash, stringResource(R.string.bt_unpair, device.name), { if (!vm.forgetPairing(device.address)) SystemScreens.bluetooth(context) }, Modifier.size(46.dp), size = 20.dp)

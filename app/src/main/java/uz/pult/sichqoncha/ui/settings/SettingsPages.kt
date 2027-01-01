@@ -132,7 +132,7 @@ private fun ComputerPart(vm: MainViewModel, onNavigate: (String) -> Unit) {
         if (!now.canUpdate) MainKey(stringResource(R.string.pc_send_again), { onNavigate(Routes.ADD_PC) }, icon = R.drawable.ic_send) else {
             val sending = share.transfers.firstOrNull { !it.finished && it.total > 0 }
             if (update == ProgramUpdate.RUNNING && sending != null) Progress(sending.done.toFloat() / sending.total, text = stringResource(R.string.program_sending))
-            else MainKey(stringResource(if (update == ProgramUpdate.RUNNING) R.string.state_coming else R.string.program_update), { vm.updateProgram() }, icon = R.drawable.ic_update, enabled = update != ProgramUpdate.RUNNING)
+            else MainKey(stringResource(if (update == ProgramUpdate.RUNNING) R.string.link_coming else R.string.program_update), { vm.updateProgram() }, icon = R.drawable.ic_update, enabled = update != ProgramUpdate.RUNNING)
         }
     }
     when (update) {

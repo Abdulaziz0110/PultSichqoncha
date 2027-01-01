@@ -31,11 +31,11 @@
     <string name="forget_device">Ro\'yxatdan olib tashlash</string>
     <string name="strip_nothing">Qurilma tanlang</string>
     <string name="strip_switch">Ulanish</string>
-    <string name="state_on">Ulangan</string>
-    <string name="state_on_battery">Ulangan, batareya %1$d%%</string>
-    <string name="state_coming">Ulanmoqda…</string>
-    <string name="state_waiting">Kompyuter kutilmoqda</string>
-    <string name="state_off">Ulanmagan</string>
+    <string name="link_on">Ulangan</string>
+    <string name="link_on_battery">Ulangan, batareya %1$d%%</string>
+    <string name="link_coming">Ulanmoqda…</string>
+    <string name="link_waiting">Kompyuter kutilmoqda</string>
+    <string name="link_off">Ulanmagan</string>
     <string name="sec_mouse">Sichqon</string>
     <string name="sec_tv">Pult</string>
     <string name="sec_type">Yozish</string>

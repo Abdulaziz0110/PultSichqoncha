@@ -158,6 +158,18 @@ jobs:
       - name: Lint
         run: gradle --no-daemon :app:lintDebug
 
+      - name: Pretend TVs for the emulator
+        run: |
+          mkdir -p tvs
+          jar cf tvs/tvs.jar -C core/engine/build/classes/kotlin/main . -C core/engine/build/classes/kotlin/test .
+          cp $(find ~/.gradle/caches/modules-2 -name 'kotlin-stdlib-2.1.0.jar' | head -n 1) tvs/
+
+      - name: Upload the pretend TVs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvs
+          path: tvs/*.jar
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -180,3 +192,45 @@ jobs:
           name=$(python3 -c "import json; print(json.load(open('dist/version.json'))['versionName'])")
           gh release create "v$name" dist/PultSichqoncha.apk dist/version.json \
             --title "Pult Sichqoncha $name" --notes-file dist/notes.md --target "$GITHUB_SHA" --latest
+
+  # Yangi versiyani haqiqiy Android'da (emulyator) odamdek ishlatib ko'radi; main'da takrorlanmaydi
+  emulator:
+    needs: build
+    if: ${{ github.ref_name != github.event.repository.default_branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, target: google_apis, arch: x86_64, old: 51419084952 }
+          - { api: 27, target: google_apis, arch: x86, old: '' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n apk -D apk || gh run download "$GITHUB_RUN_ID" -n apk-SINOV -D apk
+          gh run download "$GITHUB_RUN_ID" -n PultServer-exe -D exe
+          gh run download "$GITHUB_RUN_ID" -n tvs -D tvs
+          if [ -n "${{ matrix.old }}" ]; then gh run download "${{ matrix.old }}" -n apk -D old || true; fi
+          find apk old exe tvs -type f
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: pixel_5
+          disable-animations: true
+          script: python3 .github/ci/emu.py
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-${{ matrix.api }}
+          path: ciout/**

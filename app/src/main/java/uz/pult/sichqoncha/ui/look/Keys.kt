@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /** What a key is made of. */
@@ -95,11 +96,11 @@ private fun faces(kind: KeyKind): Triple<Color, Color, Color> {
 }
 
 /** Draws the face of a key above its lip; the face sinks while the key is [down]. */
-private fun Modifier.rubber(face: Color, edge: Color, sink: Dp, radius: Dp): Modifier = drawBehind {
+private fun Modifier.rubber(face: Color, edge: Color, radius: Dp, sink: () -> Dp): Modifier = drawBehind {
     val r = CornerRadius(radius.toPx())
     val lip = LIP.toPx()
     drawRoundRect(edge, Offset(0f, lip), Size(size.width, size.height - lip), r)
-    drawRoundRect(face, Offset(0f, sink.toPx()), Size(size.width, size.height - lip), r)
+    drawRoundRect(face, Offset(0f, sink().toPx()), Size(size.width, size.height - lip), r)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -124,7 +125,7 @@ fun Key(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .rubber(face, edge, sink, radius)
+            .rubber(face, edge, radius) { sink }
             .combinedClickable(
                 interactionSource = source, indication = null, enabled = enabled, role = role,
                 onLongClick = onLongClick?.let { { tick(); it() } },
@@ -134,7 +135,7 @@ fun Key(
                 if (label != null) contentDescription = label
                 if (state != null) stateDescription = state
             }
-            .offset(y = sink)
+            .offset { IntOffset(0, sink.roundToPx()) }
             .padding(bottom = LIP),
         contentAlignment = Alignment.Center
     ) {
@@ -161,7 +162,7 @@ fun HoldKey(
     val tick = touch()
     Box(
         modifier = modifier
-            .rubber(face, edge, sink, radius)
+            .rubber(face, edge, radius) { sink }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
@@ -186,7 +187,7 @@ fun HoldKey(
                     }
                 }
             }
-            .offset(y = sink)
+            .offset { IntOffset(0, sink.roundToPx()) }
             .padding(bottom = LIP),
         contentAlignment = Alignment.Center
     ) {

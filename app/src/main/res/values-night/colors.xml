@@ -5,10 +5,10 @@
     <color name="strip_edge">#8F3600</color>
     <color name="body">#0E1012</color>
     <color name="ink">#F0F2F4</color>
-    <color name="key">#2B3036</color>
-    <color name="key_edge">#15181B</color>
     <color name="mat">#191C1F</color>
     <color name="mat_dot">#363C43</color>
     <color name="mat_edge">#2B3036</color>
     <color name="on_mat">#F0F2F4</color>
+    <color name="plate_key">#3D444B</color>
+    <color name="plate_key_edge">#16191C</color>
 </resources>

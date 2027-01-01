@@ -1,63 +1,43 @@
-# Pult Sichqoncha 3.0 - STATUS
+# Pult Sichqoncha 4.0 - STATUS
 
-Telefon kompyuter, televizor yoki panel uchun sichqoncha, klaviatura, media va taqdimot pultiga aylanadi.
-applicationId `uz.pult.sichqoncha` va imzo kaliti o'zgarmadi: 2.x ustidan yangilanadi. minSdk 26.
+Telefon kompyuter, televizor yoki panel uchun pult, sichqoncha va klaviatura bo'ladi.
+applicationId `uz.pult.sichqoncha` va imzo zanjiri o'zgarmadi: 3.x ustidan yangilanadi, sozlama va qurilmalar saqlanadi. minSdk 26.
 
-**Muhim:** kompyuterdagi eski PultServer dasturini ham yangilang (telefondan qayta yuboring). Ekran, bufer, dastur ochish,
-quvvat va dasturdan fayl yuborish faqat yangi dastur bilan ishlaydi.
+## 4.0 da nima yangi
+- **Ko'rinish noldan**: uzaytirgich va rezina klavishlar. Telefon vilkasi faqat ulanganda qurilma rozetkasida turadi, buyruq
+  ketganda simdan uchqun o'tadi. Ilova, kompyuter oynasi, brauzer sahifasi va vidjet bir xil ko'rinishda.
+- **Televizor pulti** (Wi-Fi): Android TV va Google TV, Samsung (Tizen), LG (webOS). Kanal, ovoz, ilovalar, yozish, raqamlar.
+- **TV'da ochish** (DLNA): telefondagi rasm, video va musiqa televizorda, vaqt va ovoz telefondan.
+- **Mening tugmalarim**: bitta bosishda bir nechta qadam (sayt, tugma, matn, kutish, ovoz, quvvat).
+- **Kompyuter**: ovoz foizda, ochiq oynalar ro'yxati, YouTube'dan qidirish.
+- **Xavfsizlik**: kompyuter bilan aloqa va fayllar shifrlangan (X25519, HKDF, AES-256-GCM), ikkala tomon kalitni isbotlaydi.
+- **O'zi yangilanadi**: ilova GitHub Releases'dan, kompyuter dasturi telefondagi ilovadan. "Nima yangi", "Muammoni nusxalash".
+- **Ilovadan tashqarida**: bosh ekran vidjeti, bildirishnomadagi tugmalar, tezkor sozlamalar tugmasi.
+- Ishlatilmagan ulanish fonda 45 daqiqadan keyin o'zi uziladi (batareya), ilova ochilsa qaytadan ulanadi.
 
-## 3.0 da nima yangi
-### Ulanish
-- **Bitta tugma**: PultServer faylini Telegram, brauzer yoki fleshka orqali kompyuterga o'tkazish. Kod va manzil fayl nomida,
-  dastur ochilgach o'zi ulanadi.
-- **PIN yozish shart emas**: brauzer sahifani ochsa, telefonda "Ruxsat berasizmi?" va ikkala ekranda bir xil raqam chiqadi.
-  Boshqa telefon uchun QR kod. PIN zaxira usul sifatida qoldi.
-- **Avtomatik ishga tushish**: "Kompyuter yoqilganda dastur o'zi ochilsin" telefondan yoqiladi. Keyin faqat ilovani ochish kifoya.
-- **Saqlangan kompyuterlar** va o'chiq kompyuterni uyg'otish signali (Wake-on-LAN).
+## Topilgan va tuzatilgan eski xatolar
+- Bluetooth rejimi tanlangach, ilova yopilsa ham xizmat va bildirishnoma to'xtamasdi.
+- Telefondagi fayl turi noma'lum bo'lsa (`octet-stream`), rasm va video oddiy fayl deb olinardi.
+- Ulangan qurilma bo'lmasa, fayllar va sozlamalarga kirib bo'lmasdi.
 
-### Funksiyalar
-- **Ekran**: kompyuter ekrani telefonda ko'rinadi. Rasmga tekkan joy bosiladi, bosib tursa o'ng tugma, surish, to'liq ekran.
-- **Tezkor**: dasturlar va o'z havolalari, oyna boshqaruvi, umumiy bufer (ikki tomonga).
-- **Quvvat**: qulflash, ekranni o'chirish, uyqu, qayta yoqish, o'chirish (tasdiq bilan), o'chirish taymeri.
-- **O'yin**: WASD yoki yo'nalishlar, bosib turiladigan tugmalar, qarash maydoni.
-- **Ovoz bilan yozish** (o'zbek, rus, ingliz), raqamlar paneli.
-- **Taqdimot**: nutq taymeri, lazer, qora va oq ekran. **Touchpad**: ikki barmoq bilan kattalashtirish, uch barmoq harakatlari.
-- **Fayl**: kompyuter dasturidan telefonga fayl yuborish tugmasi, kelgan fayllar ro'yxati.
-
-### Dizayn
-- Yangi yorug' va qorong'i mavzu, yangi belgilar, qadamma-qadam ulanish, kompyuter dasturi endi oddiy oyna (qora konsol emas).
-
-### Tuzatilgan xatolar
-- Android 8 va 8.1 da ilova ochilishi bilan yopilib qolardi (Bluetooth HID sinfi bu versiyalarda yo'q).
+## Tuzilishi
+- `core/engine`: protokollar va hisob (Android'siz, testlari bilan). `core/engine/src/fakes`: sinov uchun yasama televizorlar.
+- `app`: `link` (ulanishlar), `tv`, `net`, `hid`, `bt`, `share`, `cast`, `outside` (vidjet, bildirishnoma), `update`, `ui/look` (ko'rinish to'plami).
+- `pc`: Windows dasturi (Python, qo'shimcha kutubxonasiz). `tools/art/gen.py`: ikonka, shrift, belgilar. `tools/web/build.py`: brauzer sahifalari.
 
 ## VERIFIED
-GitHub Actions:
-- Release APK yig'ildi va oldingi kalit bilan imzolandi, engine testlari va lint o'tdi, APK ichida PultServer.exe bor.
-- Windows'da: 46 ta Python testi, exe fayl nomidagi kod bilan o'zi ulandi, kursor haqiqatan siljidi, ekran rasmi keldi, bufer ishladi,
-  ikkinchi nusxa o'zi yopildi.
-- Android 8.1 emulyatori: ilova ochiladi (faqat ochilishi tekshirildi).
-- Android 14 emulyatori (kompyuter dasturi Linux'da, `--dry-run`: buyruqni qabul qiladi, lekin bajarmaydi):
-  - 2.1 ustidan yangilanish; faylni Telegram kabi ilovaga ulashish oynasi; telefonda va brauzerda bir xil raqam, ruxsat, sahifaning PIN'siz ochilishi;
-  - telefondan olingan exe yig'ilgani bilan bir xil, dasturning o'zi ulanishi, avtomatik ishga tushishni telefondan yoqish;
-  - touchpad, ekran rasmida bosish, o'ng tugma va surish, to'liq ekran; dastur va sayt ochish, bufer ikki tomonga, qulflash, o'chirish
-    savoli va taymer, o'yin tugmasi, slayd, pauza, jonli yozish; fayl ikki tomonga;
-  - dastur qayta ochilganda ulanish, ekran 25 soniya o'chganda aloqa, keyingi safar ilovani ochishning o'zi yetishi, uyg'otish signali,
-    mavzu almashishi, yopilib qolish yo'q. Jami 34 ta tekshiruv.
-- `tools/verify.py`: 0 xato, 0 ogohlantirish.
+- Shu yerda: 130 dan ortiq yadro testi, 65 Python testi, ilova testlari. Ilova haqiqiy `pult_server.py` va yasama televizorlar bilan: har bo'limdagi
+  har tugma bosilgan, buyruq u tomonga yetgan; 3.0 sozlamalari ko'chishi; yangilanish; rang farqi 4,5:1 dan yuqori.
+- Yasama televizorlar boshqa odamlarning mijozlari bilan solishtirilgan (androidtvremote2, samsungtvws, aiowebostv).
+- Har ekran rasmi: yorug', qorong'i, 320 dp, katta yozuv, yonbosh, klaviatura ochiq.
+- GitHub Actions: Windows'da exe o'zi ulanadi, kursor siljiydi, ekran rasmi keladi, o'zini yangilab qaytadi; emulyatorda (Android 14 va 8.1)
+  3.0 ustiga yangilanish va asosiy yo'llar (`.github/ci/emu.py`).
 
 ## IMPLEMENTED-UNVERIFIED
-- Haqiqiy telefon bilan haqiqiy kompyuter orasidagi to'liq yo'l, Wi-Fi tezligi va ekran rasmining silliqligi.
-- Windows SmartScreen va antivirus xatti-harakati (exe raqamli imzosiz, ogohlantirish chiqishi mumkin).
-- Windows'da qulflash, uyqu, o'chirish, qayta yoqish va dasturlarni ochishning haqiqiy bajarilishi.
-- Uyg'otish signali: signal jo'natiladi, lekin kompyuter BIOS va tarmoq kartasi sozlamasiga bog'liq, Wi-Fi'da ko'pincha ishlamaydi.
-- Ovoz bilan yozish: telefondagi nutq xizmatiga bog'liq, o'zbek tili har telefonda bo'lmasligi mumkin.
-- Bluetooth HID va RFCOMM haqiqiy telefon, kompyuter yoki panelda; havo sichqoncha.
-- Televizor yoki panel brauzerida sahifa va video.
+- Haqiqiy televizorlar, haqiqiy Wi-Fi, Bluetooth HID va ovoz bilan yozish: qurilma kerak.
+- DLNA'ni qaysi televizorlar qaysi video turlarini ochishi.
+- Windows SmartScreen va antivirus xatti-harakati (exe raqamli imzosiz).
+- O'zi yangilanish: birinchi ochiq Release chiqqandan keyin ishlaydi.
 
 ## NOT-IMPLEMENTED
-- Tarmoq trafigini shifrlash: ekran rasmi va matnlar mahalliy tarmoqda ochiq uzatiladi, begona Wi-Fi'da ishlatmang.
-- Administrator oynalari (UAC) ustida bosish: dastur oddiy huquq bilan ishlaydi.
-- macOS va Linux uchun kompyuter dasturi (Bluetooth usuli dasturisiz ishlashi kerak).
-- Kompyuter tovushini telefonga uzatish.
-- Internet orqali (boshqa tarmoqdan) ulanish.
-- Faylni birinchi marta masofadan ishga tushirish: Windows bunga ruxsat bermaydi, uni bir marta odam ochadi.
+- Chromecast va AirPlay protokollari; Linux va macOS uchun kompyuter dasturi.

@@ -118,7 +118,7 @@ private object Der {
                 groups.add(rest and 0x7F)
                 rest = rest shr 7
             } while (rest > 0)
-            for (g in groups.indices.reversed()) out.write(groups[g] or (if (g > 0) 0x80 else 0))
+            for (g in groups.lastIndex downTo 0) out.write(groups[g] or (if (g > 0) 0x80 else 0))
         }
         return block(0x06, out.toByteArray())
     }

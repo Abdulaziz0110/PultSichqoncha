@@ -290,12 +290,13 @@ class InstallReceiver : BroadcastReceiver() {
     }
 }
 
-/** What is new: shown once after every update. */
-class News(context: Context) {
+/** What is new: shown once after an update that brought something; small corrections have only another last number. */
+class News(context: Context, versionName: String = BuildConfig.VERSION_NAME) {
+    private val version = versionName.substringBeforeLast('.')
     private val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
     private val firstStart = !prefs.contains(SEEN) && !context.getSharedPreferences("pult_settings", Context.MODE_PRIVATE).contains("phone_code")
 
-    private val _due = MutableStateFlow(!firstStart && prefs.getString(SEEN, null) != BuildConfig.VERSION_NAME)
+    private val _due = MutableStateFlow(!firstStart && prefs.getString(SEEN, null) != version)
     val due: StateFlow<Boolean> = _due.asStateFlow()
 
     init {
@@ -303,7 +304,7 @@ class News(context: Context) {
     }
 
     fun seen() {
-        prefs.edit().putString(SEEN, BuildConfig.VERSION_NAME).apply()
+        prefs.edit().putString(SEEN, version).apply()
         _due.value = false
     }
 
