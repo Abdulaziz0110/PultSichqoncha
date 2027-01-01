@@ -58,6 +58,8 @@ class DryRunTools(object):
         self.echo = echo
         self.clipboard = ""
         self.autostart = False
+        self.sound = [35, False]
+        self.open_windows = [[101, "Darslik - PowerPoint"], [102, "YouTube - Google Chrome"], [103, "Hisobot.docx - Word"]]
         self._frame = TEST_JPEG
         if frame_file:
             with open(frame_file, "rb") as handle:
@@ -83,6 +85,28 @@ class DryRunTools(object):
 
     def frame(self, max_width, quality):
         return jpeg_size(self._frame) + (self._frame,)
+
+    def volume(self):
+        return tuple(self.sound)
+
+    def set_volume(self, level):
+        self.sound[0] = level
+        self._add("volume", level)
+
+    def set_mute(self, on):
+        self.sound[1] = on
+        self._add("mute", on)
+
+    def windows(self):
+        return [tuple(row) for row in self.open_windows]
+
+    def window(self, handle, action):
+        self._add("window", handle, action)
+        row = next((r for r in self.open_windows if r[0] == handle), None)
+        if row is not None:
+            self.open_windows.remove(row)
+            if action == "focus":
+                self.open_windows.insert(0, row)
 
     def battery(self):
         return (87, True)
@@ -316,6 +340,124 @@ class ScreenGrabber(object):
             self.gdiplus.GdipDisposeImage(image)
 
 
+class MasterVolume(object):
+    """The volume of the default loudspeaker (Core Audio, a COM interface called through its function table)."""
+
+    ENUMERATOR = _guid(0xBCDE0395, 0xE52F, 0x467C, 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E)
+    I_ENUMERATOR = _guid(0xA95664D2, 0x9614, 0x4F35, 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6)
+    I_VOLUME = _guid(0x5CDF2C82, 0x841E, 0x4546, 0x97, 0x22, 0x0C, 0xF7, 0x40, 0x78, 0x22, 0x9A)
+    ALL = 23  # CLSCTX_ALL
+
+    def __init__(self):
+        P, I, U = _ct.c_void_p, _ct.c_int32, _ct.c_uint32
+        self.ole32 = _ct.WinDLL("ole32")
+        _declare(self.ole32, {
+            "CoInitializeEx": (I, [P, U]), "CoUninitialize": (None, []),
+            "CoCreateInstance": (I, [_ct.POINTER(_GUID), P, U, _ct.POINTER(_GUID), _ct.POINTER(P)]),
+        })
+
+    @staticmethod
+    def _call(thing, index, types, *arguments):
+        table = _ct.cast(thing, _ct.POINTER(_ct.POINTER(_ct.c_void_p))).contents
+        return _ct.WINFUNCTYPE(_ct.c_int32, _ct.c_void_p, *types)(table[index])(thing, *arguments)
+
+    def _with_endpoint(self, work):
+        """Runs work(endpoint volume); returns None when the computer has no loudspeaker."""
+        P, U = _ct.c_void_p, _ct.c_uint32
+        started = self.ole32.CoInitializeEx(None, 0) in (0, 1)
+        things = []
+        try:
+            enumerator = P()
+            if self.ole32.CoCreateInstance(_ct.byref(self.ENUMERATOR), None, self.ALL, _ct.byref(self.I_ENUMERATOR),
+                                           _ct.byref(enumerator)) != 0 or not enumerator:
+                return None
+            things.append(enumerator)
+            device = P()
+            if self._call(enumerator, 4, [_ct.c_int32, _ct.c_int32, P], 0, 1, _ct.byref(device)) != 0 or not device:
+                return None
+            things.append(device)
+            volume = P()
+            if self._call(device, 3, [P, U, P, P], _ct.byref(self.I_VOLUME), self.ALL, None, _ct.byref(volume)) != 0 or not volume:
+                return None
+            things.append(volume)
+            return work(volume)
+        finally:
+            for thing in reversed(things):
+                self._call(thing, 2, [])  # IUnknown::Release
+            if started:
+                self.ole32.CoUninitialize()
+
+    def get(self):
+        def read(volume):
+            level, muted = _ct.c_float(), _ct.c_int32()
+            if self._call(volume, 9, [_ct.c_void_p], _ct.byref(level)) != 0 or \
+                    self._call(volume, 15, [_ct.c_void_p], _ct.byref(muted)) != 0:
+                return None
+            return (int(round(level.value * 100)), bool(muted.value))
+        return self._with_endpoint(read)
+
+    def set(self, level):
+        self._with_endpoint(lambda v: self._call(v, 7, [_ct.c_float, _ct.c_void_p], level / 100.0, None))
+
+    def mute(self, on):
+        self._with_endpoint(lambda v: self._call(v, 14, [_ct.c_int32, _ct.c_void_p], int(on), None))
+
+
+class OpenWindows(object):
+    """The windows a person sees on the task bar: their names, bringing one to the front, closing one."""
+
+    def __init__(self):
+        P, I, U = _ct.c_void_p, _ct.c_int, _ct.c_uint32
+        self.user32 = _ct.WinDLL("user32", use_last_error=True)
+        self.callback = _ct.WINFUNCTYPE(_ct.c_int, P, _ct.c_ssize_t)
+        _declare(self.user32, {
+            "EnumWindows": (I, [self.callback, _ct.c_ssize_t]), "IsWindowVisible": (I, [P]), "IsWindow": (I, [P]),
+            "GetWindowTextLengthW": (I, [P]), "GetWindowTextW": (I, [P, _ct.c_wchar_p, I]), "GetWindow": (P, [P, U]),
+            "GetWindowLongW": (_ct.c_int32, [P, I]), "IsIconic": (I, [P]), "ShowWindow": (I, [P, I]),
+            "SetForegroundWindow": (I, [P]), "keybd_event": (None, [_ct.c_ubyte, _ct.c_ubyte, U, _ct.c_size_t]),
+            "PostMessageW": (I, [P, U, _ct.c_size_t, _ct.c_ssize_t]),
+        })
+        try:
+            self.cloaked = _ct.WinDLL("dwmapi").DwmGetWindowAttribute
+            self.cloaked.argtypes = [P, U, P, U]
+        except (OSError, AttributeError):
+            self.cloaked = None
+
+    def _hidden(self, handle):
+        if self.cloaked is None:
+            return False
+        value = _ct.c_int32()
+        return self.cloaked(handle, 14, _ct.byref(value), 4) == 0 and value.value != 0
+
+    def list(self):
+        rows = []
+
+        def one(handle, _):
+            size = self.user32.GetWindowTextLengthW(handle)
+            if size and self.user32.IsWindowVisible(handle) and not self.user32.GetWindow(handle, 4) and \
+                    not self.user32.GetWindowLongW(handle, -20) & 0x80 and not self._hidden(handle):
+                text = _ct.create_unicode_buffer(size + 1)
+                self.user32.GetWindowTextW(handle, text, size + 1)
+                rows.append((int(handle), text.value))
+            return 1
+
+        self.user32.EnumWindows(self.callback(one), 0)
+        return [row for row in rows if row[1].strip() and row[1] != "Program Manager"]
+
+    def act(self, handle, action):
+        if not self.user32.IsWindow(handle):
+            return
+        if action == "close":
+            self.user32.PostMessageW(handle, 0x0010, 0, 0)
+            return
+        if self.user32.IsIconic(handle):
+            self.user32.ShowWindow(handle, 9)
+        # Windows lets a program change the front window only after a key press of its own.
+        self.user32.keybd_event(0x12, 0, 0, 0)
+        self.user32.SetForegroundWindow(handle)
+        self.user32.keybd_event(0x12, 0, 2, 0)
+
+
 class WindowsTools(object):
     CF_UNICODETEXT = 13
     GMEM_MOVEABLE = 2
@@ -340,6 +482,26 @@ class WindowsTools(object):
             self._screen = ScreenGrabber()
         except (OSError, AttributeError):
             self._screen = None
+        self._volume = MasterVolume()
+        self._windows = OpenWindows()
+
+    def volume(self):
+        try:
+            return self._volume.get()
+        except OSError:
+            return None
+
+    def set_volume(self, level):
+        self._volume.set(level)
+
+    def set_mute(self, on):
+        self._volume.mute(on)
+
+    def windows(self):
+        return self._windows.list()
+
+    def window(self, handle, action):
+        self._windows.act(handle, action)
 
     @property
     def has_screen(self):

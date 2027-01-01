@@ -147,14 +147,18 @@ class CodeFileTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "pult_code.txt")
-            first = ps.load_or_create_code(path)
-            self.assertEqual(len(first), 6)
-            self.assertTrue(first.isdigit())
-            self.assertEqual(ps.load_or_create_code(path), first)
+            first = ps.load_or_create_secret(path)
+            self.assertTrue(ps.is_secret(first) and len(first) == 18, first)
+            self.assertEqual(ps.load_or_create_secret(path), first)
             with open(path, "w") as handle:
                 handle.write("abc")
-            regenerated = ps.load_or_create_code(path)
-            self.assertTrue(regenerated.isdigit() and len(regenerated) == 6)
+            self.assertTrue(ps.is_secret(ps.load_or_create_secret(path)))
+            # The file of version 3 holds only the digits: they stay, the letters are added.
+            with open(path, "w") as handle:
+                handle.write("482913\n")
+            grown = ps.load_or_create_secret(path)
+            self.assertTrue(grown.startswith("482913") and len(grown) == 18)
+            self.assertEqual(ps.load_or_create_secret(path), grown)
 
 
 
@@ -291,6 +295,11 @@ class LaunchNameTests(unittest.TestCase):
         for name in ("PultServer-482913-192.168.1.5.exe", r"C:\\Users\\A\\Downloads\\PultServer-482913-192.168.1.5.exe",
                      "PultServer-482913-192.168.1.5 (2).exe", "/tmp/pultserver-482913-192.168.1.5.exe"):
             self.assertEqual(ps.parse_launch_name(name), ("482913", "192.168.1.5"), name)
+
+    def test_letters_of_version_4(self):
+        for name in ("PultServer-482913ABCDEFGH2345-192.168.1.5.exe", "pultserver-482913abcdefgh2345-192.168.1.5 (3).exe"):
+            self.assertEqual(ps.parse_launch_name(name), ("482913ABCDEFGH2345", "192.168.1.5"), name)
+        self.assertEqual(ps.parse_launch_name("PultServer-482913ABC-192.168.1.5.exe"), (None, None))
 
     def test_other_names(self):
         self.assertEqual(ps.parse_launch_name("PultServer.exe"), (None, None))
@@ -456,7 +465,9 @@ class FetchTests(unittest.TestCase):
 
     def test_command(self):
         line = "G 8080 /d/abcdefghijklmnop 1 " + ps.b64("Dars 1.pptx")
-        self.assertEqual(ps.parse_command(line), ("fetch", 8080, "/d/abcdefghijklmnop", True, "Dars 1.pptx"))
+        self.assertEqual(ps.parse_command(line), ("fetch", 8080, "/d/abcdefghijklmnop", True, "Dars 1.pptx", None))
+        self.assertEqual(ps.parse_command(line + " " + "a1" * 32)[5], "a1" * 32)
+        self.assertIsNone(ps.parse_command(line + " a1"))
         for bad in ("G 0 /d/abcdefghijklmnop 1 YQ==", "G 80 /etc/passwd 1 YQ==", "G 80 /d/abcdefghijklmnop 2 YQ==",
                     "G 80 /d/../../abcdefghijklmnop 1 YQ==", "G 80 /d/abcdefghijklmnop 1"):
             self.assertIsNone(ps.parse_command(bad), bad)
@@ -492,11 +503,18 @@ class ExtraCommandTests(unittest.TestCase):
         self.assertEqual(ps.parse_command("X " + ps.b64("salom")), ("setclip", "salom"))
         self.assertEqual(ps.parse_command("Y"), ("getclip",))
         self.assertEqual(ps.parse_command("J 1"), ("autostart", True))
-        self.assertEqual(ps.parse_command("U 3 8080 /u/abcdefghijklmnop"), ("upload", 3, 8080, "/u/abcdefghijklmnop"))
+        self.assertEqual(ps.parse_command("U 3 8080 /u/abcdefghijklmnop"), ("upload", 3, 8080, "/u/abcdefghijklmnop", None))
+        self.assertEqual(ps.parse_command("L"), ("volume", None))
+        self.assertEqual(ps.parse_command("L 45"), ("volume", 45))
+        self.assertEqual(ps.parse_command("L m 1"), ("mute", True))
+        self.assertEqual(ps.parse_command("Q"), ("windows",))
+        self.assertEqual(ps.parse_command("Q 101 focus"), ("window", 101, "focus"))
+        self.assertEqual(ps.parse_command("N 8080 /d/abcdefghijklmnop %s %s" % ("ab" * 32, "cd" * 32)),
+                         ("update", 8080, "/d/abcdefghijklmnop", "ab" * 32, "cd" * 32))
 
     def test_bad_values(self):
         bad = ["A 65536 0", "A -1 0", "H 26 2", "H 0 1", "W format 0", "W shutdown -1", "W shutdown 999999", "V 100 50 0", "V 1280 60",
-               "V 1280 100 0", "J 2", "U 1 0 /u/abcdefghijklmnop", "U 1 80 /d/abcdefghijklmnop", "R !!"]
+               "V 1280 100 0", "J 2", "L 101", "L -1", "L m 2", "Q 1 open", "N 8080 /d/abcdefghijklmnop ab cd", "U 1 0 /u/abcdefghijklmnop", "U 1 80 /d/abcdefghijklmnop", "R !!"]
         for target in (r"C:\Windows\x.exe", r"\\host\share\x.exe", "file:///c:/x.exe", "cmd /c dir", "../x", "", "a|b"):
             bad.append("R " + ps.b64(target))
         bad.append("X " + ps.b64("x" * 50001))
@@ -537,9 +555,9 @@ class SessionTests(unittest.TestCase):
 
     def test_info_comes_first_and_follows_changes(self):
         info = self.info()
-        self.assertEqual((info["v"], info["bat"], info["ac"], info["auto"]), ("3", "87", "1", "0"))
+        self.assertEqual((info["v"], info["bat"], info["ac"], info["auto"]), ("4", "87", "1", "0"))
         self.assertEqual(info["mac"], "02:00:00:00:00:01")
-        self.assertEqual(set(info["can"].split(",")), {"keys", "clip", "run", "power", "files", "screen"})
+        self.assertEqual(set(info["can"].split(",")), {"keys", "clip", "run", "power", "files", "screen", "volume", "windows"})
         self.send("J 1")
         self.assertEqual(self.info()["auto"], "1")
 

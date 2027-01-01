@@ -22,6 +22,10 @@ Protokol (matnli, har qator '\\n' bilan tugaydi):
   3.0 qo'shimchalari (telefon -> PC): "A x y" kursorni ekran nuqtasiga qo'yish (0..65535), "H usage 0|1" tugmani bosib
                   turish, "R <b64>" dastur yoki sayt ochish, "W <amal> <soniya>" quvvat, "V <eni> <sifat> <0|1 albatta>" bitta
                   ekran rasmi, "X <b64>" / "Y" buferni yozish / o'qish, "J 0|1" Windows bilan ochilish.
+  4.0: HELLO/PHONE dagi son 64 xonali bo'lsa, u ochiq kalit: javoban "SAFE <ochiq kalit>" keladi va shu yerdan boshlab
+                  hamma narsa shifrlanadi (pult_safe.py). Ichida: "AUTH <isbot>", "OK <nom> <isbot>", "PC <isbot> <nom>",
+                  "KEY <12 harf>". Yangi buyruqlar: "L [0..100]" va "L m 0|1" ovoz, "Q [raqam focus|close]" oynalar,
+                  "N <port> <yo'l> <sha256> <kalit>" dasturni yangilash; "G" va "U" oxirida fayl kaliti.
   PC -> telefon : "I <b64: kalit=qiymat qatorlari>" kompyuter haqida, "F <eni> <bo'yi> <b64 jpeg>" ("=" o'zgarmadi,
                   "-" olib bo'lmadi), "Y <b64>" bufer, "U <n>" telefonga fayl yuborishga ruxsat so'rash
                   (telefon "U <n> <port> <yo'l>" deb javob beradi, fayl HTTP POST bilan ketadi).
@@ -36,6 +40,8 @@ import os
 import re
 import secrets
 import socket
+import struct
+import subprocess
 import sys
 import threading
 import time
@@ -44,8 +50,9 @@ import zlib
 from urllib.parse import quote
 
 import pult_pc
+import pult_safe
 
-VERSION = 3
+VERSION = 4
 
 DISCOVERY_PORT = 47821
 TCP_PORT = 47822
@@ -54,6 +61,9 @@ MAX_COMMAND_LINE = 400000
 MAX_TEXT_CHARS = 2000
 MAX_MOVE = 10000
 CODE_LENGTH = 6
+KEY_LENGTH = 12
+KEY_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+PUBLIC_KEY = re.compile(r"^[0-9a-f]{64}$")
 MAX_FAILS = 5
 FAIL_WINDOW_SECONDS = 60.0
 BT_SERVICE_UUID = "6f1c2a9e-4b7d-4c3a-9f52-7a1d3e8b5c41"
@@ -70,7 +80,7 @@ INFO_SECONDS = 60.0
 SAME_FRAME_WAIT_SECONDS = 1.0
 UPLOAD_TICKET_SECONDS = 10.0
 # The phone puts the code and its own address into the file name of the program it hands out.
-LAUNCH_NAME = re.compile(r"PultServer-(\d{6})-(\d{1,3}(?:\.\d{1,3}){3})(?!\d)", re.IGNORECASE)
+LAUNCH_NAME = re.compile(r"PultServer-(\d{6})([A-Z2-7]{12})?-(\d{1,3}(?:\.\d{1,3}){3})(?!\d)", re.IGNORECASE)
 # Only documents and media are opened on request, never programs or scripts.
 OPENABLE = frozenset((
     "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic",
@@ -250,30 +260,66 @@ def parse_command(line):
             return ("getclip",)
         if cmd == "J" and len(parts) == 2 and parts[1] in ("0", "1"):
             return ("autostart", parts[1] == "1")
-        if cmd == "U" and len(parts) == 4:
+        if cmd == "U" and len(parts) in (4, 5):
             number, port, path = int(parts[1]), int(parts[2]), parts[3]
             if not 1 <= port <= 65535 or not UPLOAD_PATH.match(path):
                 return None
-            return ("upload", number, port, path)
-        if cmd == "G" and len(parts) == 5:
+            return ("upload", number, port, path, file_key(parts, 4))
+        if cmd == "G" and len(parts) in (5, 6):
             port, path, open_after = int(parts[1]), parts[2], int(parts[3])
             name = unb64(parts[4])
             if not 1 <= port <= 65535 or not FILE_PATH.match(path) or open_after not in (0, 1) or not name:
                 return None
-            return ("fetch", port, path, open_after == 1, name)
+            return ("fetch", port, path, open_after == 1, name, file_key(parts, 5))
+        if cmd == "N" and len(parts) == 5:
+            port, path, digest = int(parts[1]), parts[2], parts[3]
+            if not 1 <= port <= 65535 or not FILE_PATH.match(path) or not PUBLIC_KEY.match(digest):
+                return None
+            return ("update", port, path, digest, file_key(parts, 4))
+        if cmd == "L" and len(parts) == 1:
+            return ("volume", None)
+        if cmd == "L" and len(parts) == 2 and 0 <= int(parts[1]) <= 100:
+            return ("volume", int(parts[1]))
+        if cmd == "L" and len(parts) == 3 and parts[1] == "m" and parts[2] in ("0", "1"):
+            return ("mute", parts[2] == "1")
+        if cmd == "Q" and len(parts) == 1:
+            return ("windows",)
+        if cmd == "Q" and len(parts) == 3 and parts[2] in ("focus", "close"):
+            return ("window", int(parts[1]), parts[2])
     except (ValueError, UnicodeError):
         return None
     return None
 
 
+def file_key(parts, index):
+    """The key of a closed file at the end of a command, or None when the file travels open."""
+    if len(parts) <= index:
+        return None
+    if not PUBLIC_KEY.match(parts[index]):
+        raise ValueError("fayl kaliti noto'g'ri")
+    return parts[index]
+
+
+def is_secret(text):
+    """A code of six digits, with or without the twelve letters that make it impossible to guess."""
+    code, key = text[:CODE_LENGTH], text[CODE_LENGTH:]
+    return len(code) == CODE_LENGTH and code.isdigit() and \
+        (not key or (len(key) == KEY_LENGTH and all(c in KEY_LETTERS for c in key)))
+
+
+def with_key(text):
+    return text if len(text) > CODE_LENGTH else text + "".join(secrets.choice(KEY_LETTERS) for _ in range(KEY_LENGTH))
+
+
 def parse_launch_name(path):
-    """Returns (code, phone address) written into the program's file name by the phone, or (None, None)."""
+    """Returns (secret, phone address) written into the program's file name by the phone, or (None, None)."""
     match = LAUNCH_NAME.search(os.path.basename(path.replace("\\", "/")))
     if match is None:
         return (None, None)
-    if any(int(part) > 255 for part in match.group(2).split(".")):
-        return (match.group(1), None)
-    return (match.group(1), match.group(2))
+    secret = match.group(1) + (match.group(2) or "").upper()
+    if any(int(part) > 255 for part in match.group(3).split(".")):
+        return (secret, None)
+    return (secret, match.group(3))
 
 
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE)
@@ -338,12 +384,12 @@ class FileFetcher(object):
         self._slots = threading.Semaphore(MAX_PARALLEL_FILES)
         self._names = threading.Lock()
 
-    def fetch_async(self, host, port, path, open_after, name):
-        thread = threading.Thread(target=self.fetch, args=(host, port, path, open_after, name), daemon=True)
+    def fetch_async(self, host, port, path, open_after, name, key=None):
+        thread = threading.Thread(target=self.fetch, args=(host, port, path, open_after, name, key), daemon=True)
         thread.start()
         return thread
 
-    def fetch(self, host, port, path, open_after, name):
+    def fetch(self, host, port, path, open_after, name, key=None):
         with self._slots:
             part = None
             connection = http.client.HTTPConnection(host, port, timeout=30)
@@ -360,17 +406,8 @@ class FileFetcher(object):
                     part = target + ".part"
                     handle = open(part, "wb")
                 self.log("Fayl olinmoqda: %s" % os.path.basename(target))
-                expected = response.getheader("Content-Length")
-                total = 0
                 with handle:
-                    while True:
-                        chunk = response.read(262144)
-                        if not chunk:
-                            break
-                        handle.write(chunk)
-                        total += len(chunk)
-                if expected is not None and total != int(expected):
-                    raise OSError("fayl to'liq kelmadi")
+                    copy_body(response, handle, key)
                 os.replace(part, target)
                 part = None
                 self.log("Fayl saqlandi: %s" % target)
@@ -390,6 +427,34 @@ class FileFetcher(object):
                         os.remove(part)
                     except OSError:
                         pass
+
+
+def copy_body(response, handle, key=None):
+    """Writes the answer of the phone into a file; a closed file is opened piece by piece. Returns the SHA-256."""
+    digest = hashlib.sha256()
+    expected = response.getheader("Content-Length")
+    total = 0
+    if key is not None:
+        box = pult_safe.file_box(key)
+        while True:
+            closed = pult_safe.read_box(response.read, pult_safe.FILE_CHUNK + pult_safe.TAG)
+            if not closed:
+                raise OSError("fayl to'liq kelmadi")
+            chunk = box.open(closed)
+            if not chunk:
+                return digest.hexdigest()
+            handle.write(chunk)
+            digest.update(chunk)
+    while True:
+        chunk = response.read(262144)
+        if not chunk:
+            break
+        handle.write(chunk)
+        digest.update(chunk)
+        total += len(chunk)
+    if expected is not None and total != int(expected):
+        raise OSError("fayl to'liq kelmadi")
+    return digest.hexdigest()
 
 
 class Injector(object):
@@ -635,19 +700,82 @@ def allow_quick_restart(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
 
+class Wire(object):
+    """The network link to one phone: open lines first, closed pieces after both sides exchanged keys."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.reader = conn.makefile("rb")
+        self._incoming = None
+        self._outgoing = None
+        self._lock = threading.Lock()
+
+    @property
+    def sealed(self):
+        return self._outgoing is not None
+
+    def seal(self, keys):
+        self._incoming = pult_safe.Box(*keys.incoming)
+        self._outgoing = pult_safe.Box(*keys.outgoing)
+
+    def read_line(self, limit=MAX_COMMAND_LINE):
+        """Returns b"" when the link is closed or the line is too long."""
+        if self._incoming is None:
+            line = self.reader.readline(limit + 1)
+            return line if len(line) <= limit else b""
+        while True:
+            closed = pult_safe.read_box(self.reader.read, limit + 64)
+            if not closed:
+                return b""
+            data = self._incoming.open(closed)
+            if data[:1] == bytes([pult_safe.LINE]):
+                return data[1:] + b"\n"
+
+    def send_line(self, text):
+        data = text.encode("ascii")
+        self._send(bytes([pult_safe.LINE]) + data if self.sealed else data + b"\n")
+
+    def send_picture(self, width, height, jpeg):
+        if self.sealed:
+            self._send(struct.pack(">BHH", pult_safe.PICTURE, width, height) + jpeg)
+        else:
+            self._send(("F %d %d %s\n" % (width, height, base64.b64encode(jpeg).decode("ascii"))).encode("ascii"))
+
+    def _send(self, data):
+        with self._lock:
+            self.conn.sendall(self._outgoing.close(data) if self.sealed else data)
+
+
+class BluetoothWire(object):
+    """Bluetooth closes the link itself after pairing, so the lines stay as they are."""
+
+    sealed = False
+
+    def __init__(self, send, read_line):
+        self._send = send
+        self.read_line = read_line
+        self._lock = threading.Lock()
+
+    def send_line(self, text):
+        with self._lock:
+            self._send((text + "\n").encode("ascii"))
+
+    def send_picture(self, width, height, jpeg):
+        raise OSError("Bluetooth orqali rasm yuborilmaydi")
+
+
 class Session(object):
     """One authenticated phone: answers it, sends it pictures of the screen and files, releases held keys at the end."""
 
-    def __init__(self, server, send, peer=None, local_ip=None, set_timeout=None):
+    def __init__(self, server, wire, peer=None, local_ip=None, set_timeout=None):
         self.server = server
         self.tools = server.tools
         self.peer = peer
         self.local_ip = local_ip
         self.held = set()
         self.held_keys = set()
-        self._send = send
+        self.wire = wire
         self._set_timeout = set_timeout
-        self._send_lock = threading.Lock()
         self._closed = threading.Event()
         self._wake = threading.Condition()
         self._wanted = None
@@ -671,8 +799,7 @@ class Session(object):
         self.server.release_buttons(self.held)
 
     def send(self, line):
-        with self._send_lock:
-            self._send((line + "\n").encode("ascii"))
+        self.wire.send_line(line)
 
     # ----- answers -----
     def pong(self):
@@ -688,6 +815,11 @@ class Session(object):
             features.append("files")
             if self.tools.has_screen:
                 features.append("screen")
+            if self.server.updater is not None and self.wire.sealed:
+                features.append("update")
+        if self.tools.volume() is not None:
+            features.append("volume")
+        features.append("windows")
         lines.append("can=" + ",".join(features))
         battery = self.tools.battery()
         if battery is not None:
@@ -697,7 +829,17 @@ class Session(object):
             if mac:
                 lines.append("mac=" + mac)
         lines.append("auto=%d" % int(self.tools.autostart_enabled()))
+        lines.append("safe=%d" % int(self.wire.sealed))
         return "I " + b64("\n".join(lines))
+
+    def volume(self):
+        """"L <0..100> <0|1 muted>", or "L - 0" when the computer has no sound."""
+        state = self.server.guard(self.tools.volume)
+        return "L - 0" if state is None else "L %d %d" % (state[0], int(state[1]))
+
+    def windows(self):
+        rows = self.server.guard(self.tools.windows) or []
+        return "Q " + b64("\n".join("%d\t%s" % (handle, " ".join(title.split())[:120]) for handle, title in rows[:40]))
 
     def refresh_info(self):
         with self._wake:
@@ -724,7 +866,7 @@ class Session(object):
                 if info:
                     self.send(self.info())
                 if wanted is not None:
-                    self.send(self._frame(*wanted))
+                    self._frame(*wanted)
         except (OSError, ValueError) as exc:
             if not self._closed.is_set():
                 self.server.log("Telefonga yuborib bo'lmadi: %s" % exc)
@@ -738,13 +880,16 @@ class Session(object):
             frame = self.tools.frame(width, quality)
             if frame is None:
                 self._last_frame = None
-                return "F 0 0 -"
+                self.send("F 0 0 -")
+                return
             mark = (frame[0], zlib.crc32(frame[2]))
             if mark != self._last_frame:
                 self._last_frame = mark
-                return "F %d %d %s" % (frame[0], frame[1], base64.b64encode(frame[2]).decode("ascii"))
+                self.wire.send_picture(*frame)
+                return
             if self._closed.is_set() or time.monotonic() >= end:
-                return "F 0 0 ="
+                self.send("F 0 0 =")
+                return
             time.sleep(0.05)
 
     # ----- files to the phone -----
@@ -763,26 +908,33 @@ class Session(object):
         finally:
             with self._uploads_lock:
                 self._uploads.pop(number, None)
-        port, path = waiter[1]
-        return sum(1 for item in paths if upload_file(self.peer, port, path, item, self.server.log))
+        port, path, key = waiter[1]
+        return sum(1 for item in paths if upload_file(self.peer, port, path, item, self.server.log, key))
 
-    def on_upload_ticket(self, number, port, path):
+    def on_upload_ticket(self, number, port, path, key=None):
         with self._uploads_lock:
             waiter = self._uploads.get(number)
         if waiter is not None:
-            waiter[1] = (port, path)
+            waiter[1] = (port, path, key)
             waiter[0].set()
 
 
-def upload_file(host, port, path, item, log):
+def upload_file(host, port, path, item, log, key=None):
     name = os.path.basename(item)
     connection = http.client.HTTPConnection(host, port, timeout=30)
     try:
         size = os.path.getsize(item)
         with open(item, "rb") as handle:
             log("Telefonga yuborilmoqda: %s" % name)
-            connection.request("POST", "%s?name=%s" % (path, quote(name, safe="")), body=handle,
-                               headers={"X-Pult": "1", "Content-Length": str(size),
+            body, length, target = handle, size, "%s?name=%s" % (path, quote(name, safe=""))
+            if key is not None:
+                # Each file of a batch gets a key of its own, made from the key of the batch.
+                number = secrets.token_hex(16)
+                one = hmac.new(bytes.fromhex(key), number.encode("ascii"), hashlib.sha256).hexdigest()
+                body, length = pult_safe.SealedFile(handle, pult_safe.file_box(one)), pult_safe.sealed_size(size)
+                target += "&sealed=%s&size=%d" % (number, size)
+            connection.request("POST", target, body=body,
+                               headers={"X-Pult": "1", "Content-Length": str(length),
                                         "Content-Type": "application/octet-stream"})
             status = connection.getresponse().status
         log(("Telefonga yetib bordi: %s" if status == 200 else "Telefon faylni saqlay olmadi: %s") % name)
@@ -796,13 +948,15 @@ def upload_file(host, port, path, item, log):
 
 class Server(object):
     def __init__(self, injector, code, name, tcp_port=TCP_PORT, discovery_port=DISCOVERY_PORT,
-                 bind="0.0.0.0", log=print, fetcher=None, tools=None):
+                 bind="0.0.0.0", log=print, fetcher=None, tools=None, updater=None):
         self.injector = injector
         self.tools = tools if tools is not None else pult_pc.DryRunTools()
         self.sessions = []
         self.fetcher = fetcher if fetcher is not None else FileFetcher(log)
         self._active_lock = threading.Lock()
-        self.code = code
+        self.updater = updater
+        self.secret = with_key(code)
+        self.code = self.secret[:CODE_LENGTH]
         self.name = name
         self.bind = bind
         self.tcp_port = tcp_port
@@ -898,21 +1052,17 @@ class Server(object):
                 conn.sendall(b"NO\n")
                 self.log("Juda ko'p xato urinish, bloklandi: %s" % ip)
                 return
-            nonce = secrets.token_hex(8)
-            conn.sendall(("HELLO %s\n" % nonce).encode("ascii"))
-            reader = conn.makefile("rb")
-            line = reader.readline(MAX_LINE + 1)
-            if not verify_auth(self.code, line, nonce):
+            wire = Wire(conn)
+            if not self._let_in(wire):
                 self._register_fail(ip)
-                conn.sendall(b"NO\n")
+                wire.send_line("NO")
                 self.log("Noto'g'ri kod: %s" % ip)
                 return
             self._clear_fails(ip)
-            conn.sendall(("OK %s\n" % b64(self.name)).encode("ascii"))
             conn.settimeout(None)
             self.log("Ulandi (tarmoq): %s" % ip)
-            self.serve_socket(conn, reader, ip)
-        except OSError:
+            self.serve_socket(wire, ip)
+        except (OSError, ValueError):
             pass
         finally:
             try:
@@ -920,6 +1070,31 @@ class Server(object):
             except OSError:
                 pass
             self.log("Uzildi: %s" % ip)
+
+    def _let_in(self, wire):
+        """Checks the phone that connected to this computer. Phones older than version 4 talk openly."""
+        private, public = pult_safe.new_pair()
+        wire.send_line("HELLO " + public.hex())
+        line = wire.read_line(MAX_LINE)
+        parts = line.decode("ascii", "replace").split()
+        if len(parts) != 2 or parts[0] != "SAFE" or not PUBLIC_KEY.match(parts[1]):
+            if not verify_auth(self.code, line, public.hex()):
+                return False
+            wire.send_line("OK " + b64(self.name))
+            return True
+        keys = pult_safe.Keys(private, public, bytes.fromhex(parts[1]), pc=True)
+        wire.seal(keys)
+        parts = wire.read_line(MAX_LINE).decode("ascii", "replace").split()
+        if len(parts) != 2 or parts[0] != "AUTH":
+            return False
+        known = next((s for s in (self.secret, self.code) if keys.proves(s, "phone", parts[1])), None)
+        if known is None:
+            return False
+        wire.send_line("OK %s %s" % (b64(self.name), keys.proof(known, "pc")))
+        if known != self.secret:
+            # The user typed the short code once; from now on the phone uses the long one.
+            wire.send_line("KEY " + self.secret[CODE_LENGTH:])
+        return True
 
     @property
     def busy(self):
@@ -934,21 +1109,21 @@ class Server(object):
                     return session
         return None
 
-    def serve_socket(self, conn, reader, ip):
+    def serve_socket(self, wire, ip):
         """Runs the commands of one authenticated phone; a phone that goes silent is dropped."""
+        conn = wire.conn
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        session = Session(self, conn.sendall, ip, conn.getsockname()[0], conn.settimeout)
-        self.serve_commands(lambda: reader.readline(MAX_COMMAND_LINE + 1), session)
+        self.serve_commands(Session(self, wire, ip, conn.getsockname()[0], conn.settimeout))
 
-    def serve_commands(self, read_line, session):
-        """Runs commands until read_line() returns an empty value (link closed) or the server stops."""
+    def serve_commands(self, session):
+        """Runs commands until the link is closed or the server stops."""
         with self._active_lock:
             self.sessions.append(session)
         session.start()
         try:
             while not self._stop.is_set():
-                line = read_line()
-                if not line or len(line) > MAX_COMMAND_LINE:
+                line = session.wire.read_line()
+                if not line:
                     break
                 try:
                     command = parse_command(line.decode("utf-8"))
@@ -1023,6 +1198,23 @@ class Server(object):
         elif kind == "getclip":
             text = guard(tools.get_clipboard) or ""
             session.send("Y " + b64(text[:pult_pc.CLIPBOARD_CHARS]))
+        elif kind == "volume":
+            if command[1] is not None:
+                guard(tools.set_volume, command[1])
+            session.send(session.volume())
+        elif kind == "mute":
+            guard(tools.set_mute, command[1])
+            session.send(session.volume())
+        elif kind == "windows":
+            session.send(session.windows())
+        elif kind == "window":
+            guard(tools.window, command[1], command[2])
+            time.sleep(0.15)
+            session.send(session.windows())
+        elif kind == "update":
+            # Only a phone that proved itself over a closed link may replace the program.
+            if session.peer is not None and session.wire.sealed and self.updater is not None:
+                threading.Thread(target=guard, args=(self.updater, session) + command[1:], daemon=True).start()
         elif kind == "autostart":
             guard(tools.set_autostart, command[1])
             session.refresh_info()
@@ -1158,21 +1350,12 @@ class PhoneLink(object):
         try:
             conn.settimeout(10)
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            reader = conn.makefile("rb")
-            parts = reader.readline(MAX_LINE).decode("ascii", "replace").split()
+            wire = Wire(conn)
+            parts = wire.read_line(MAX_LINE).decode("ascii", "replace").split()
             if len(parts) != 2 or parts[0] != "PHONE":
                 return False
-            nonce = secrets.token_hex(8)
-            conn.sendall(("PC %s %s %s\n" % (hmac_hex(self.code, "pc:" + parts[1]), nonce,
-                                             b64(self.server.name))).encode("ascii"))
-            line = reader.readline(MAX_LINE)
-            if line.strip() == b"NO" and not self._told_bad_code:
-                self._told_bad_code = True
-                self.server.log("Telefon kodi boshqacha. Dasturni telefondan qayta yuklab oling yoki "
-                                "telefonda shu kodni kiriting: %s" % self.code)
-            if not verify_auth(self.code, line, nonce):
+            if not (self._introduce(wire, parts[1]) if PUBLIC_KEY.match(parts[1]) else self._introduce_openly(wire, parts[1])):
                 return False
-            conn.sendall(("OK %s\n" % b64(self.server.name)).encode("ascii"))
             conn.settimeout(None)
             accepted = True
             self._told_bad_code = False
@@ -1181,8 +1364,8 @@ class PhoneLink(object):
             if self.on_connected is not None:
                 self.on_connected(address)
             self.server.log("Telefonga ulandi: %s" % address)
-            self.server.serve_socket(conn, reader, address)
-        except OSError:
+            self.server.serve_socket(wire, address)
+        except (OSError, ValueError):
             pass
         finally:
             with self._lock:
@@ -1194,6 +1377,36 @@ class PhoneLink(object):
             if accepted:
                 self.server.log("Telefon uzildi: %s" % address)
         return accepted
+
+    def _introduce(self, wire, phone_public):
+        private, public = pult_safe.new_pair()
+        wire.send_line("SAFE " + public.hex())
+        keys = pult_safe.Keys(private, public, bytes.fromhex(phone_public), pc=True)
+        wire.seal(keys)
+        wire.send_line("PC %s %s" % (keys.proof(self.server.secret, "pc"), b64(self.server.name)))
+        parts = wire.read_line(MAX_LINE).decode("ascii", "replace").split()
+        if len(parts) != 2 or parts[0] != "AUTH" or not keys.proves(self.server.secret, "phone", parts[1]):
+            self._refused(parts)
+            return False
+        wire.send_line("OK " + b64(self.server.name))
+        return True
+
+    def _introduce_openly(self, wire, phone_nonce):
+        """Phones older than version 4."""
+        nonce = secrets.token_hex(8)
+        wire.send_line("PC %s %s %s" % (hmac_hex(self.code, "pc:" + phone_nonce), nonce, b64(self.server.name)))
+        line = wire.read_line(MAX_LINE)
+        if not verify_auth(self.code, line, nonce):
+            self._refused(line.decode("ascii", "replace").split())
+            return False
+        wire.send_line("OK " + b64(self.server.name))
+        return True
+
+    def _refused(self, answer):
+        if answer[:1] == ["NO"] and not self._told_bad_code:
+            self._told_bad_code = True
+            self.server.log("Telefon kodi boshqacha. Dasturni telefondan qayta yuboring yoki "
+                            "telefonda shu kodni kiriting: %s" % self.code)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1311,7 +1524,7 @@ class BluetoothLink(object):
             self.last_address = device.address
             self.connected_name = device.name
             self.server.log("Ulandi (Bluetooth): %s" % device.name)
-            self.server.serve_commands(read_line, Session(self.server, send))
+            self.server.serve_commands(Session(self.server, BluetoothWire(send, read_line)))
         finally:
             with self._lock:
                 self._handle = None
@@ -1503,13 +1716,83 @@ def write_small(path, value):
         pass
 
 
-def load_or_create_code(path):
+def load_or_create_secret(path):
     value = read_small(path)
-    if len(value) == CODE_LENGTH and value.isdigit():
-        return value
-    value = "".join(secrets.choice("0123456789") for _ in range(CODE_LENGTH))
-    write_small(path, value)
-    return value
+    if not is_secret(value):
+        value = "".join(secrets.choice("0123456789") for _ in range(CODE_LENGTH))
+    full = with_key(value)
+    if full != read_small(path):
+        write_small(path, full)
+    return full
+
+
+class Updater(object):
+    """Replaces the running program with a newer one that the phone hands out, and starts it again."""
+
+    def __init__(self, executable, restart, log):
+        self.executable = executable
+        self.restart = restart
+        self.log = log
+        self._lock = threading.Lock()
+
+    def __call__(self, session, port, path, digest, key):
+        with self._lock:
+            self._update(session, port, path, digest, key)
+
+    def _update(self, session, port, path, digest, key):
+        fresh, old = self.executable + ".new", self.executable + ".old"
+        connection = http.client.HTTPConnection(session.peer, port, timeout=30)
+        try:
+            self.log("Yangi versiya olinmoqda")
+            connection.request("GET", path)
+            response = connection.getresponse()
+            if response.status != 200:
+                raise OSError("telefon faylni bermadi (%d)" % response.status)
+            with open(fresh, "wb") as handle:
+                found = copy_body(response, handle, key)
+            if not hmac.compare_digest(found, digest):
+                raise OSError("fayl buzilib keldi")
+            if os.path.exists(old):
+                os.remove(old)
+            # Windows lets a running program be renamed, only not overwritten.
+            os.rename(self.executable, old)
+            try:
+                os.rename(fresh, self.executable)
+            except OSError:
+                os.rename(old, self.executable)
+                raise
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            self.log("Yangilab bo'lmadi: %s" % exc)
+            try:
+                os.remove(fresh)
+            except OSError:
+                pass
+            session.send("N 0")
+            return
+        finally:
+            connection.close()
+        session.send("N 1")
+        self.restart()
+
+
+def start_again(executable, arguments):
+    """Starts the new copy; it waits until this one has let go of its ports."""
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("_PYI") and k != "_MEIPASS2"}
+    environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    subprocess.Popen([executable] + arguments, env=environment, close_fds=True,
+                     creationflags=0x00000208 if sys.platform == "win32" else 0)
+
+
+def forget_old_copy(executable):
+    """Removes the version before the last update; it may still be closing."""
+    for _ in range(40):
+        try:
+            os.remove(executable + ".old")
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            time.sleep(0.5)
 
 
 def local_addresses():
@@ -1540,22 +1823,25 @@ class App(object):
         self.log = log
         self.code_file = os.path.join(base_dir(), "pult_code.txt")
         self.phone_file = os.path.join(base_dir(), "pult_phone.txt")
-        name_code, name_phone = parse_launch_name(sys.executable if getattr(sys, "frozen", False) else "")
-        code = args.code or name_code
-        if code is None or len(code) != CODE_LENGTH or not code.isdigit():
-            code = load_or_create_code(self.code_file)
-        elif name_code == code:
-            write_small(self.code_file, code)
-        self.code = code
+        frozen = getattr(sys, "frozen", False)
+        name_secret, name_phone = parse_launch_name(sys.executable if frozen else "")
+        secret = args.code or name_secret
+        if secret is None or not is_secret(secret):
+            secret = load_or_create_secret(self.code_file)
+        elif name_secret == secret:
+            write_small(self.code_file, secret)
         self.name = args.name
+        self.restarting = threading.Event()
+        updater = Updater(sys.executable, self.restarting.set, log) if frozen and sys.platform == "win32" else None
         if args.dry_run:
             injector, self.tools = DryRunInjector(echo=args.no_window), pult_pc.DryRunTools(args.no_window, args.frame)
         else:
             injector, self.tools = WindowsInjector(), pult_pc.WindowsTools()
-        self.server = Server(injector, code, args.name, tcp_port=args.port, log=log, tools=self.tools)
+        self.server = Server(injector, secret, args.name, tcp_port=args.port, log=log, tools=self.tools, updater=updater)
+        self.code = self.server.code
         self.use_bluetooth = sys.platform == "win32" and not args.no_bluetooth
         phone = args.phone or read_small(self.phone_file) or name_phone
-        self.phone_link = PhoneLink(self.server, code, phone or None,
+        self.phone_link = PhoneLink(self.server, self.code, phone or None,
                                     on_connected=lambda ip: write_small(self.phone_file, ip))
         if name_phone and name_phone != phone:
             search = self.phone_link.find
@@ -1576,9 +1862,11 @@ class App(object):
                 self.bluetooth.start()
             except OSError as exc:
                 self.log("Bluetooth ishga tushmadi: %s" % exc)
-        if getattr(sys, "frozen", False) and self.tools.autostart_enabled():
-            # A newer copy of the program takes over the start with Windows.
-            self.server.guard(self.tools.set_autostart, True)
+        if getattr(sys, "frozen", False):
+            threading.Thread(target=forget_old_copy, args=(sys.executable,), daemon=True).start()
+            if self.tools.autostart_enabled():
+                # A newer copy of the program takes over the start with Windows.
+                self.server.guard(self.tools.set_autostart, True)
 
     def stop(self):
         self.server.stop()
@@ -1625,6 +1913,7 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=TCP_PORT)
     parser.add_argument("--phone", help="telefon manzili (bo'lmasa fayl nomidan yoki tarmoqdan topiladi)")
     parser.add_argument("--min", action="store_true", help="oynani yig'ilgan holda ochadi")
+    parser.add_argument("--after-update", action="store_true", help="yangilanishdan keyin: eski nusxa yopilishini kutadi")
     parser.add_argument("--no-bluetooth", action="store_true", help="Bluetooth orqali ulanishni o'chiradi")
     parser.add_argument("--no-window", action="store_true", help="oynasiz ishlaydi (sinov uchun)")
     parser.add_argument("--frame", help="sinov rejimida ekran o'rniga yuboriladigan JPEG fayl")
@@ -1644,7 +1933,12 @@ def main(argv=None):
             app.stop()
         return 0
     import pult_window
-    return pult_window.run(lambda log: App(args, log), args.min)
+    code = pult_window.run(lambda log: App(args, log), args.min, args.after_update)
+    if code == pult_window.RESTART:
+        keep = [a for a in ("--min", "--no-bluetooth") if a in (argv if argv is not None else sys.argv[1:])]
+        start_again(sys.executable, keep + ["--after-update"])
+        return 0
+    return code
 
 
 if __name__ == "__main__":
