@@ -212,6 +212,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p old
           gh run download "$GITHUB_RUN_ID" -n apk -D apk || gh run download "$GITHUB_RUN_ID" -n apk-SINOV -D apk
           gh run download "$GITHUB_RUN_ID" -n PultServer-exe -D exe
           gh run download "$GITHUB_RUN_ID" -n tvs -D tvs

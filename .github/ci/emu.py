@@ -208,7 +208,7 @@ try:
     w = [n for n in nodes() if n.get('content-desc') == 'W' or n.get('text') == 'W'][0]; x, y = map(str, center(w)); n0 = len(ev(app))
     adb('shell', 'input', 'swipe', x, y, x, y, '900'); need(('hold', 26, True) in ev(app)[n0:] and until(lambda: ('hold', 26, False) in ev(app)[n0:]), 'game key stays down while held'); back(); time.sleep(3)
     tap('Slayd'); time.sleep(1); shot('17-slayd'); tap('Keyingi'); need(until(lambda: ('key', 0, 0x4F) in ev(app)), 'next slide'); back()
-    tap("O'z tugmangizni yasang"); tap('Ketyapman'); shot('18-tugma'); tap('Saqlash'); time.sleep(1); tap('Ketyapman')
+    tap("O'z tugmangizni yasang"); tap('Ketyapman'); shot('18-tugma'); tap('Saqlash', last=True); time.sleep(1.5); tap('Ketyapman')
     need(until(lambda: ('power', 'lock', 10) in app.tools.events and ('key', 1, 22) in ev(app)), 'own button does its steps')
     if api >= 29:
         with open('hisobot.txt', 'w') as f:
