@@ -95,7 +95,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val buttons: StateFlow<List<MyButton>> = settingsStore.buttons
 
     /** What the program on the connected computer can do; null without the program (or with an old one). */
-    val pcInfo: StateFlow<PcInfo?> = hub.inbox.info
+    val pcInfo: StateFlow<PcInfo?> = hub.computer
     val pcVolume: StateFlow<PcVolume?> = hub.inbox.volume
     val pcWindows: StateFlow<List<PcWindow>?> = hub.inbox.windows
     val clipboard: SharedFlow<String> = hub.inbox.clipboard

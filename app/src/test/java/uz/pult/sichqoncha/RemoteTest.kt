@@ -209,6 +209,7 @@ class RemoteTest {
     @Test
     fun newTelevisionOpensWithItsRemote() {
         computer()
+        phone.see("batareya 87%")
         helpers.add(Room.open())
         phone.tap("Yana")
         phone.pass(300)
@@ -220,6 +221,7 @@ class RemoteTest {
         phone.see("Samsung Q60 yotoqxona")
         phone.tap("Samsung Q60 yotoqxona")
         phone.until(what = "TV pulti") { phone.app.hub.state.value.let { it.connected && it.name == "Samsung Q60 yotoqxona" } && phone.can("Bosh") }
+        assertFalse("the battery of the computer is not the battery of the TV", phone.shows("batareya"))
     }
 
     /** A key of the widget connects the device used last and is pressed then. */

@@ -65,7 +65,7 @@ class AppContainer(
                 "TV: ${tv.state.value.status} ${tv.state.value.error} ${tv.state.value.device?.kind ?: ""}",
                 "Bluetooth: ${bluetooth.status} ${bluetooth.hint}; dastur: ${btApp.state.value.status}",
                 "Bluetooth voqealari: " + bluetooth.log.takeLast(12).joinToString(" ") { it.time + "=" + it.event.name },
-                "Kompyuter dasturi: ${hub.inbox.info.value?.version ?: "yo'q"}"
+                "Kompyuter dasturi: ${hub.computer.value?.version ?: "yo'q"}"
             )
         )
     }

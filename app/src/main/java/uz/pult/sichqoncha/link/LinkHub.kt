@@ -135,6 +135,10 @@ class LinkHub(
         link.copy(phase = phase, deviceId = id, name = link.name ?: target?.name, busy = link.busy || s.running, sharing = s.running)
     }.stateIn(scope, SharingStarted.Eagerly, LinkState())
 
+    /** What the program on the connected computer told about itself; nothing while a TV or plain Bluetooth is controlled. */
+    val computer: StateFlow<PcInfo?> = combine(state, inbox.info) { link, info -> info.takeIf { link.connected && (link.kind == LinkKind.NETWORK || link.kind == LinkKind.BLUETOOTH_APP) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
     /** A TV is showing something from this phone. */
     var casting: () -> Boolean = { false }
 
@@ -317,7 +321,7 @@ class LinkHub(
     fun open(target: String) {
         when {
             state.value.kind == LinkKind.TV -> tv.openUrl(target)
-            inbox.info.value != null -> sendProgram(PcProtocol.run(target))
+            computer.value != null -> sendProgram(PcProtocol.run(target))
             else -> typeIntoRun(target)
         }
         spark()
@@ -326,7 +330,7 @@ class LinkHub(
     fun power(action: PowerAction, seconds: Int = 0) {
         when {
             state.value.kind == LinkKind.TV -> tv.tvKey(TvKey.POWER)
-            inbox.info.value != null -> sendProgram(PcProtocol.power(action, seconds))
+            computer.value != null -> sendProgram(PcProtocol.power(action, seconds))
             // Without the program Windows is asked through the keyboard.
             else -> when (action) {
                 PowerAction.LOCK -> queueStroke(KeyStroke(Modifiers.GUI, Keys.L))
@@ -369,7 +373,7 @@ class LinkHub(
 
     /** Without the program the volume has no number: it is turned down to zero and up again in steps of two. */
     private fun volumeTo(level: Int) {
-        if (inbox.info.value?.hasVolume == true || state.value.kind == LinkKind.TV) {
+        if (computer.value?.hasVolume == true || state.value.kind == LinkKind.TV) {
             setVolume(level)
             return
         }
