@@ -146,7 +146,7 @@ def start():
 api = int(adb('shell', 'getprop', 'ro.build.version.sdk').strip())
 app = tvs = None
 try:
-    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(15)
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); time.sleep(15)
     for n in nodes():
         if n.get('text') == 'Wait':
             touch(*center(n))
@@ -187,21 +187,26 @@ try:
     need(until(lambda: ''.join(e[1] for e in ev(app) if e[0] == 'text') == 'salom'), 'live typing'); time.sleep(1); shot('08-yozish-klaviatura'); back()
     shot('09-yozish'); tap('Tahrir'); tap('Nusxa'); need(until(lambda: ('key', 1, 6) in ev(app)), 'copy key')
     tap('Ijro', last=True); wait('35%'); shot('10-ijro'); tap('Ovozsiz'); need(until(lambda: ('mute', True) in app.tools.events), 'mute')
-    swipe(.3, .165, .6, .165, 400); need(until(lambda: any(e[0] == 'volume' for e in app.tools.events)) or True, 'volume slider'); print([e for e in app.tools.events if e[0] == 'volume'][-2:])
+    y = center(wait('%', 5))[1] / H; swipe(.42, y, .6, y, 400); need(until(lambda: any(e[0] == 'volume' and e[1] > 40 for e in app.tools.events)), 'volume slider')
     tap('Ekran', last=True); time.sleep(3); shot('11-ekran')
     n0 = len(ev(app)); adb('shell', 'input', 'tap', str(W // 2), str(int(H * .25)))
     need(until(lambda: any(e[0] == 'moveto' for e in ev(app)[n0:]) and ('button', 1, True) in ev(app)[n0:]), 'touch on the picture clicks there')
     n0 = len(ev(app)); swipe(.5, .25, .5, .25, 900); need(until(lambda: ('button', 2, True) in ev(app)[n0:]), 'long press is the right button')
     n0 = len(ev(app)); swipe(.3, .22, .7, .28, 700); need(until(lambda: sum(e[0] == 'moveto' for e in ev(app)[n0:]) > 4 and ev(app)[-1] == ('button', 1, False)), 'dragging on the picture')
     tap("To'liq ekran"); time.sleep(4)
-    if any('Got it' in x for x in texts()):
-        tap('Got it', scroll=0); time.sleep(1)
+    for t in [x for x in texts() if x.lower() == 'got it']:
+        tap(t, scroll=0); time.sleep(1)
     shot('12-toliq'); back(); time.sleep(2.5)
     tap('Yana', last=True); time.sleep(1); shot('13-yana')
     tap('Oynalar'); wait('Hisobot.docx - Word'); shot('14-oynalar'); tap('Hisobot.docx - Word'); need(until(lambda: ('window', 103, 'focus') in app.tools.events), 'window comes to the front')
     time.sleep(.5); tap('Dasturlar'); tap('Kalkulyator'); need(until(lambda: ('run', 'calc') in app.tools.events), 'program is opened'); back()
     app.tools.clipboard = 'Kompyuterdan matn'; tap('Nusxa'); tap('Kompyuterdan telefonga'); wait('Telefonga olindi: Kompyuterdan matn', 15); need(True, 'clipboard from the computer')
-    app.tools.clipboard = ''; tap('Telefondan kompyuterga'); need(until(lambda: app.tools.clipboard == 'Kompyuterdan matn'), 'clipboard to the computer'); back(); time.sleep(.5)
+    app.tools.clipboard = ''
+    for _ in range(3):  # Android 13 shows its own "copied" card over this key for some seconds
+        tap('Telefondan kompyuterga')
+        if until(lambda: app.tools.clipboard == 'Kompyuterdan matn', 7):
+            break
+    need(app.tools.clipboard == 'Kompyuterdan matn', 'clipboard to the computer'); back(); time.sleep(.5)
     tap('Quvvat'); tap("O'chirish"); wait("Kompyuter o'chirilsinmi?"); time.sleep(.5); shot('15-savol'); tap("O'chirish", last=True)
     need(until(lambda: ('power', 'shutdown', 10) in app.tools.events), 'shut down after a question'); time.sleep(1)
     tap("O'yin"); time.sleep(3); shot('16-oyin')
