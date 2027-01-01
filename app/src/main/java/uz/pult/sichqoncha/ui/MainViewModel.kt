@@ -12,8 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,6 +26,8 @@ import uz.pult.engine.NetProtocol
 import uz.pult.engine.PcInfo
 import uz.pult.engine.PcMessage
 import uz.pult.engine.PcProtocol
+import uz.pult.engine.PcSecret
+import uz.pult.engine.PcWindow
 import uz.pult.engine.PointerAction
 import uz.pult.engine.PowerAction
 import uz.pult.engine.ScreenPoint
@@ -35,11 +35,16 @@ import uz.pult.engine.SwipeDirection
 import uz.pult.engine.TextTyper
 import uz.pult.engine.TouchPoint
 import uz.pult.engine.TouchpadEngine
+import uz.pult.engine.tv.FoundTv
+import uz.pult.engine.tv.TvApp
+import uz.pult.engine.tv.TvKey
 import uz.pult.sichqoncha.AppContainer
 import uz.pult.sichqoncha.bt.BtAppUiState
+import uz.pult.sichqoncha.cast.CastManager
 import uz.pult.sichqoncha.data.AppSettings
+import uz.pult.sichqoncha.data.Device
+import uz.pult.sichqoncha.data.MyButton
 import uz.pult.sichqoncha.data.QuickLink
-import uz.pult.sichqoncha.data.SavedPc
 import uz.pult.sichqoncha.data.VolumeKeysMode
 import uz.pult.sichqoncha.data.toAirConfig
 import uz.pult.sichqoncha.data.toConfig
@@ -48,40 +53,54 @@ import uz.pult.sichqoncha.hid.PairedDevice
 import uz.pult.sichqoncha.link.InputTransport
 import uz.pult.sichqoncha.link.LinkKind
 import uz.pult.sichqoncha.link.LinkState
-import uz.pult.sichqoncha.net.NetStatus
+import uz.pult.sichqoncha.link.PcVolume
 import uz.pult.sichqoncha.net.NetUiState
 import uz.pult.sichqoncha.net.Waker
 import uz.pult.sichqoncha.share.ShareManager
 import uz.pult.sichqoncha.share.ShareUiState
+import uz.pult.sichqoncha.tv.TvUiState
+import uz.pult.sichqoncha.update.News
+import uz.pult.sichqoncha.update.Updater
 
-class MainViewModel(container: AppContainer) : ViewModel() {
+/** Last picture of the computer screen; [blocked] while Windows does not allow pictures. */
+data class ScreenUiState(val bitmap: Bitmap? = null, val blocked: Boolean = false)
+
+enum class ProgramUpdate { NONE, RUNNING, DONE, FAILED }
+
+class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val hub = container.hub
     private val hid = container.hid
     private val btApp = container.btApp
     private val net = container.net
+    private val tv = container.tv
     private val settingsStore = container.settings
     private val share: ShareManager = container.share
+    val cast: CastManager = container.cast
+    val updater: Updater = container.updater
+    val news: News = container.news
 
     val link: StateFlow<LinkState> = hub.state
+    val sent: SharedFlow<Unit> = hub.sent
     val hidState: StateFlow<HidUiState> = hid.state
     val btAppState: StateFlow<BtAppUiState> = btApp.state
     val netState: StateFlow<NetUiState> = net.state
+    val tvState: StateFlow<TvUiState> = tv.state
     val settings: StateFlow<AppSettings> = settingsStore.state
     val shareState: StateFlow<ShareUiState> = share.state
-    val computers: StateFlow<List<SavedPc>> = settingsStore.computers
+    val devices: StateFlow<List<Device>> = settingsStore.devices
     val links: StateFlow<List<QuickLink>> = settingsStore.links
+    val buttons: StateFlow<List<MyButton>> = settingsStore.buttons
 
     /** What the program on the connected computer can do; null without the program (or with an old one). */
     val pcInfo: StateFlow<PcInfo?> = hub.inbox.info
+    val pcVolume: StateFlow<PcVolume?> = hub.inbox.volume
+    val pcWindows: StateFlow<List<PcWindow>?> = hub.inbox.windows
     val clipboard: SharedFlow<String> = hub.inbox.clipboard
 
     private val _screen = MutableStateFlow(ScreenUiState())
     val screen: StateFlow<ScreenUiState> = _screen.asStateFlow()
 
-    private val _wake = MutableStateFlow(WakeStatus.NONE)
-    val wakeStatus: StateFlow<WakeStatus> = _wake.asStateFlow()
-
-    /** Files arrived from another app ("Share"): the files screen must be opened. */
+    /** Files arrived from another app ("Share"): the files page must be opened. */
     private val _openFiles = MutableStateFlow(false)
     val openFiles: StateFlow<Boolean> = _openFiles.asStateFlow()
 
@@ -91,46 +110,18 @@ class MainViewModel(container: AppContainer) : ViewModel() {
     private val _skipped = MutableStateFlow(0)
     val skippedChars: StateFlow<Int> = _skipped.asStateFlow()
 
-    private val _airActive = MutableStateFlow(false)
-    val airActive: StateFlow<Boolean> = _airActive.asStateFlow()
+    private val _programUpdate = MutableStateFlow(ProgramUpdate.NONE)
+    val programUpdate: StateFlow<ProgramUpdate> = _programUpdate.asStateFlow()
 
+    private var airActive = false
     private var density = 1f
     private var touchpad = TouchpadEngine(settingsStore.state.value.toConfig(density))
     private var air = AirMouseEngine(settingsStore.state.value.toAirConfig())
-    private var pendingHost = ""
-    private var pendingCode = ""
 
     init {
         viewModelScope.launch {
-            net.state.collect { state ->
-                if (state.status == NetStatus.CONNECTED) {
-                    if (state.incoming) {
-                        settingsStore.saveQuickPaired()
-                    } else if (pendingHost.isNotEmpty()) {
-                        settingsStore.saveLastHost(pendingHost, pendingCode)
-                    }
-                    _wake.value = WakeStatus.NONE
-                }
-            }
+            hub.inbox.updated.collect { ok -> _programUpdate.value = if (ok) ProgramUpdate.DONE else ProgramUpdate.FAILED }
         }
-        viewModelScope.launch {
-            combine(net.state, hub.inbox.info) { state, info -> state to info }.distinctUntilChanged().collect { (state, info) ->
-                val address = state.address
-                if (state.status == NetStatus.CONNECTED && info != null && address != null) rememberComputer(state, info, address)
-            }
-        }
-    }
-
-    private fun rememberComputer(state: NetUiState, info: PcInfo, address: String) {
-        settingsStore.rememberComputer(
-            SavedPc(
-                name = state.hostName ?: return,
-                host = address,
-                code = if (state.incoming || pendingCode == settingsStore.phoneCode()) "" else pendingCode,
-                mac = info.mac,
-                lastSeen = System.currentTimeMillis()
-            )
-        )
     }
 
     fun setDensity(value: Float) {
@@ -144,28 +135,64 @@ class MainViewModel(container: AppContainer) : ViewModel() {
         settingsStore.update(transform)
         touchpad = TouchpadEngine(settingsStore.state.value.toConfig(density))
         air = AirMouseEngine(settingsStore.state.value.toAirConfig())
-        hub.refreshAutoConnect()
     }
 
-    fun savedHost(): String = settingsStore.lastHost()
-    fun savedCode(): String = settingsStore.lastCode()
-    fun savedTab(): Int = settingsStore.lastTab()
-    fun saveTab(tab: Int) = settingsStore.saveLastTab(tab)
+    fun lastSection(kind: String): String = settingsStore.lastSection(kind)
+    fun saveSection(kind: String, section: String) = settingsStore.saveLastSection(kind, section)
 
     fun setControlVisible(visible: Boolean) {
         hub.controlVisible = visible
     }
 
-    // ------------------------------------------------------------------ Bluetooth (no PC program)
-    fun phoneName(): String? = hid.phoneName()
+    fun report(): String = container.report()
 
+    // ------------------------------------------------------------------ devices
+
+    fun use(device: Device) = hub.use(device)
+    fun disconnect() = hub.disconnect()
+    fun forget(device: Device) {
+        if (link.value.deviceId == device.id) hub.disconnect()
+        settingsStore.forget(device.id)
+    }
+
+    /** Puts back a device that was removed by mistake. */
+    fun restore(device: Device) = settingsStore.remember(device)
+    fun rename(device: Device, name: String) {
+        if (name.isNotBlank()) settingsStore.change(device.id) { it.copy(name = name.trim().take(40)) }
+    }
+
+    /** Asks the network card of a device that is off to switch it on. */
+    fun wake(device: Device) {
+        val mac = device.mac ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { Waker.wake(mac) }
+            hub.use(device)
+        }
+    }
+
+    /** While the app is open, the device used last may connect again by itself. */
+    fun onAppVisible() {
+        hub.resume()
+        updater.opened()
+    }
+
+    fun onAppHidden() {
+        hub.pause()
+        updater.closed()
+    }
+
+    // ------------------------------------------------------------------ Bluetooth (no program)
+
+    fun phoneName(): String? = hid.phoneName()
     fun startHid() {
-        hub.refreshAutoConnect()
         hid.start()
         refreshPaired()
     }
 
-    fun stopHid() = hid.stop()
+    fun restartHid() {
+        hid.stop()
+        hid.start()
+    }
 
     fun refreshBluetooth() {
         hid.refresh()
@@ -173,135 +200,159 @@ class MainViewModel(container: AppContainer) : ViewModel() {
     }
 
     fun refreshPaired() {
-        _paired.value = hid.pairedDevices()
+        viewModelScope.launch { _paired.value = withContext(Dispatchers.Default) { hid.pairedDevices() } }
     }
 
     fun connectHid(address: String) {
+        net.disconnect()
+        tv.disconnect()
         hid.connect(address)
     }
 
     fun cancelHidConnect() = hid.cancelConnect()
 
-    /** Forgets the pairing on the phone so that the computer can pair again as with a mouse. */
-    fun forgetHost(address: String): Boolean {
-        val ok = hid.forget(address)
-        refreshPaired()
-        return ok
-    }
+    /** Forgets the pairing on the phone so that the other device can pair again as with a mouse. */
+    fun forgetPairing(address: String): Boolean = hid.forget(address).also { refreshPaired() }
 
     // ------------------------------------------------------------------ Bluetooth + PC program
+
     fun startBtApp() = btApp.start()
     fun stopBtApp() = btApp.stop()
 
-    // ------------------------------------------------------------------ network
+    // ------------------------------------------------------------------ computers in the network
+
     fun discoverComputers() = net.discover()
 
     /** [hostText] is "ip" or "ip:port". */
     fun connectNetwork(hostText: String, code: String) {
         val target = NetProtocol.parseHostPort(hostText)
-        if (target == null) {
-            net.reportBadAddress()
-            return
-        }
-        pendingHost = hostText.trim()
-        pendingCode = code
-        net.connect(target.host, target.port, code)
-    }
-
-    fun disconnectNetwork() = net.disconnect()
-
-    /** Connects to a computer from the list: it may call the phone, and the phone calls it at the same time. */
-    fun connectSaved(pc: SavedPc) {
-        val code = pc.code.ifBlank { settingsStore.phoneCode() }
-        pendingHost = pc.host
-        pendingCode = code
-        _wake.value = WakeStatus.NONE
-        net.startListening(settingsStore.phoneCode())
-        net.connect(pc.host, NetProtocol.TCP_PORT, code)
-    }
-
-    fun forgetSaved(pc: SavedPc) = settingsStore.forgetComputer(pc.id)
-
-    /** Asks the network card of a computer that is off to switch it on, then waits for its program. */
-    fun wakeSaved(pc: SavedPc) {
-        val mac = pc.mac ?: return
-        net.startListening(settingsStore.phoneCode())
-        viewModelScope.launch {
-            val sent = withContext(Dispatchers.IO) { Waker.wake(mac) }
-            _wake.value = if (sent) WakeStatus.SENT else WakeStatus.FAILED
+        if (target == null) net.reportBadAddress() else {
+            tv.disconnect()
+            hid.disconnect()
+            net.connect(target.host, target.port, code)
         }
     }
 
-    // ------------------------------------------------------------------ quick connect and files
+    fun isCode(text: String): Boolean = PcSecret.isValid(text)
+
     /** Hands out the PC program over HTTP and waits for it to connect. */
     fun startQuick() {
+        tv.disconnect()
         share.start()
-        net.startListening(settingsStore.phoneCode())
+        net.startListening(settingsStore.phoneSecret())
     }
 
+    /** Lets the connected program replace itself with the one inside this app. */
+    fun updateProgram() {
+        if (_programUpdate.value == ProgramUpdate.RUNNING) return
+        _programUpdate.value = ProgramUpdate.RUNNING
+        share.updateProgram()
+        viewModelScope.launch {
+            delay(PROGRAM_UPDATE_MS)
+            _programUpdate.update { if (it == ProgramUpdate.RUNNING) ProgramUpdate.FAILED else it }
+        }
+    }
+
+    // ------------------------------------------------------------------ TVs
+
+    fun searchTvs() = tv.search()
+    fun connectTv(found: FoundTv) {
+        net.disconnect()
+        hid.disconnect()
+        tv.connect(found)
+    }
+
+    fun connectTvAt(host: String) {
+        net.disconnect()
+        hid.disconnect()
+        tv.connectTo(host)
+    }
+
+    fun enterTvCode(code: String) = tv.enterCode(code)
+    fun cancelTv() = tv.disconnect()
+    fun launch(app: TvApp) {
+        tv.launch(app)
+        hub.spark()
+    }
+
+    fun tvKey(key: TvKey) {
+        hub.send()?.tvKey(key)
+    }
+
+    fun tvHold(key: TvKey, down: Boolean) {
+        if (link.value.kind == LinkKind.TV) tv.hold(key, down) else if (down) tvKey(key)
+        if (down) hub.spark()
+    }
+
+    // ------------------------------------------------------------------ files
+
     fun startSharing() = share.start()
-
-    fun answerVisitor(id: String, allow: Boolean) = share.answerVisitor(id, allow)
-
-    fun programFileName(): String = share.programFileName()
-
-    suspend fun programForSharing(): Uri? = share.programForSharing()
-
-    suspend fun saveProgram(uri: Uri): Boolean = share.saveProgram(uri)
-
     fun stopSharing() = share.stop()
-
+    fun answerVisitor(id: String, allow: Boolean) = share.answerVisitor(id, allow)
+    fun programFileName(): String = share.programFileName()
+    suspend fun programForSharing(): Uri? = share.programForSharing()
+    suspend fun saveProgram(uri: Uri): Boolean = share.saveProgram(uri)
     fun refreshAddresses() = share.refreshAddresses()
-
     fun addFiles(uris: List<Uri>) = share.addFiles(uris)
-
     fun removeFile(id: String) = share.removeFile(id)
-
     fun sendFileToPc(id: String, open: Boolean) = share.sendToPc(id, open)
 
-    /** Opens the phone's page in the browser of a Windows computer that uses the phone as its keyboard. */
-    fun openPageOnComputer(address: String) = hub.openOnWindows(address)
+    fun receiveSharedFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        share.addFiles(uris)
+        _openFiles.value = true
+    }
 
-    // ------------------------------------------------------------------ programs, clipboard, power
+    fun filesOpened() {
+        _openFiles.value = false
+    }
+
+    // ------------------------------------------------------------------ programs, windows, clipboard, power
+
+    fun open(target: String) = hub.open(target)
+
+    /** False when [target] is neither a site nor the name of a program. */
     fun addLink(name: String, target: String): Boolean {
         val normalized = PcProtocol.normalizeTarget(target) ?: return false
-        val shown = name.trim().ifBlank { normalized.removePrefix("https://").removePrefix("http://").removePrefix("www.") }
+        val shown = name.trim().ifBlank { normalized.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/') }
         settingsStore.addLink(QuickLink(shown.take(40), normalized))
         return true
     }
 
     fun removeLink(link: QuickLink) = settingsStore.removeLink(link)
-
-    /** Opens a site or program: directly with the PC program, otherwise by typing it into Win+R. */
-    fun open(target: String) {
-        if (pcInfo.value != null) hub.sendProgram(PcProtocol.run(target)) else hub.openOnWindows(target)
+    fun restoreLink(link: QuickLink) = settingsStore.addLink(link)
+    fun askWindows() = hub.sendProgram(PcProtocol.GET_WINDOWS)
+    fun window(window: PcWindow, close: Boolean) {
+        hub.sendProgram(PcProtocol.window(window.id, close))
+        hub.spark()
     }
 
-    fun sendClipboard(text: String): Boolean = hub.sendProgram(PcProtocol.setClipboard(text))
+    fun askVolume() = hub.sendProgram(PcProtocol.GET_VOLUME)
+    fun setVolume(level: Int) = hub.setVolume(level)
+    fun toggleMute() {
+        val now = pcVolume.value
+        if (now == null) media(ConsumerKeys.MUTE) else {
+            hub.inbox.expectVolume(now.level, !now.muted)
+            hub.sendProgram(PcProtocol.mute(!now.muted))
+            hub.spark()
+        }
+    }
 
+    fun sendClipboard(text: String): Boolean = hub.sendProgram(PcProtocol.setClipboard(text)).also { hub.spark() }
     fun requestClipboard(): Boolean = hub.sendProgram(PcProtocol.GET_CLIPBOARD)
-
-    fun power(action: PowerAction, seconds: Int = 0) {
-        if (pcInfo.value != null) {
-            hub.sendProgram(PcProtocol.power(action, seconds))
-            return
-        }
-        // Without the program Windows is asked through the keyboard.
-        when (action) {
-            PowerAction.LOCK -> hub.queueStroke(KeyStroke(Modifiers.GUI, Keys.L))
-            PowerAction.SLEEP -> hub.openOnWindows("rundll32.exe powrprof.dll,SetSuspendState 0,1,0")
-            PowerAction.RESTART -> hub.openOnWindows("shutdown /r /t $seconds")
-            PowerAction.SHUTDOWN -> hub.openOnWindows("shutdown /s /t $seconds")
-            PowerAction.CANCEL -> hub.openOnWindows("shutdown /a")
-            PowerAction.SCREEN_OFF -> Unit
-        }
-    }
-
+    fun power(action: PowerAction, seconds: Int = 0) = hub.power(action, seconds)
     fun setPcAutostart(on: Boolean) {
         hub.sendProgram(PcProtocol.autostart(on))
     }
 
+    // ------------------------------------------------------------------ own buttons
+
+    fun run(button: MyButton) = hub.run(button)
+    fun saveButton(button: MyButton) = settingsStore.saveButton(button)
+    fun removeButton(button: MyButton) = settingsStore.removeButton(button.id)
+
     // ------------------------------------------------------------------ screen of the computer
+
     /** Shows the screen of the computer until the caller is cancelled. The next picture is asked for after the last. */
     suspend fun watchScreen(maxWidth: Int) {
         val frames = hub.inbox.frames
@@ -314,9 +365,7 @@ class MainViewModel(container: AppContainer) : ViewModel() {
             }
             when (val answer = withTimeoutOrNull(FRAME_TIMEOUT_MS) { frames.receive() }) {
                 is PcMessage.Frame -> {
-                    val bitmap = withContext(Dispatchers.Default) {
-                        BitmapFactory.decodeByteArray(answer.jpeg, 0, answer.jpeg.size)
-                    }
+                    val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(answer.jpeg, 0, answer.jpeg.size) }
                     if (bitmap != null) _screen.value = ScreenUiState(bitmap)
                 }
                 PcMessage.NoFrame -> {
@@ -344,38 +393,8 @@ class MainViewModel(container: AppContainer) : ViewModel() {
         click(button)
     }
 
-    fun receiveSharedFiles(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        share.addFiles(uris)
-        _openFiles.value = true
-    }
-
-    fun filesOpened() {
-        _openFiles.value = false
-    }
-
-    /** While the app is open, a computer that was connected before may connect again by itself. */
-    fun onAppVisible() {
-        if (settingsStore.quickPaired() && settings.value.autoReconnect) net.startListening(settingsStore.phoneCode())
-    }
-
-    fun onAppHidden() {
-        if (netState.value.status != NetStatus.CONNECTED && !shareState.value.running) net.stopListening()
-    }
-
-    /** Ends the current link (keeps the Bluetooth mouse profile ready for the next connection). */
-    fun disconnect() {
-        when (link.value.kind) {
-            LinkKind.NETWORK -> net.disconnect()
-            LinkKind.BLUETOOTH_APP -> btApp.stop()
-            LinkKind.BLUETOOTH -> hid.disconnect()
-            null -> Unit
-        }
-    }
-
-    fun stopAll() = hub.stopAll()
-
     // ------------------------------------------------------------------ input
+
     fun onTouch(points: List<TouchPoint>, timeMs: Long) {
         val actions = touchpad.onFrame(points, timeMs)
         val t = hub.transport() ?: return
@@ -388,7 +407,10 @@ class MainViewModel(container: AppContainer) : ViewModel() {
             is PointerAction.Scroll -> t.sendMouse(0, 0, action.vertical, action.horizontal)
             is PointerAction.ButtonDown -> t.setButton(action.button.mask, true)
             is PointerAction.ButtonUp -> t.setButton(action.button.mask, false)
-            is PointerAction.Click -> t.click(action.button.mask)
+            is PointerAction.Click -> {
+                t.click(action.button.mask)
+                hub.spark()
+            }
             is PointerAction.Zoom -> {
                 t.holdKey(Keys.LEFT_CTRL, true)
                 t.sendMouse(0, 0, action.notches, 0)
@@ -404,13 +426,13 @@ class MainViewModel(container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Scroll strip: [notches] positive = up. */
+    /** Scroll wheel: [notches] positive = up. */
     fun scrollBy(notches: Int) {
         if (notches != 0) hub.transport()?.sendMouse(0, 0, notches, 0)
     }
 
     fun buttonDown(button: MouseButton) {
-        hub.transport()?.setButton(button.mask, true)
+        hub.send()?.setButton(button.mask, true)
     }
 
     fun buttonUp(button: MouseButton) {
@@ -418,76 +440,64 @@ class MainViewModel(container: AppContainer) : ViewModel() {
     }
 
     fun holdKey(usage: Int, down: Boolean) {
-        hub.transport()?.holdKey(usage, down)
+        (if (down) hub.send() else hub.transport())?.holdKey(usage, down)
     }
 
     fun click(button: MouseButton) {
-        hub.transport()?.click(button.mask)
+        hub.send()?.click(button.mask)
     }
 
     fun setAirActive(active: Boolean) {
-        if (_airActive.value == active) return
-        _airActive.value = active
+        if (airActive == active) return
+        airActive = active
         air.reset()
     }
 
     fun onGyro(rateX: Float, rateZ: Float, dtSec: Float) {
-        if (!_airActive.value) return
+        if (!airActive) return
         val move = air.onGyro(rateX, rateZ, dtSec) ?: return
         hub.transport()?.sendMouse(move.dx, move.dy, 0, 0)
     }
 
-    fun sendAction(action: KeyAction) {
-        if (action.consumer) {
-            hub.transport()?.sendConsumer(action.usage)
-        } else {
-            hub.queueStroke(KeyStroke(action.modifiers, action.usage))
-        }
+    fun stroke(modifiers: Int, usage: Int) = hub.queueStroke(KeyStroke(modifiers, usage))
+
+    fun media(usage: Int) {
+        hub.send()?.sendConsumer(usage)
     }
 
-    /** Sends the difference between the previous and the new text field content to the computer. */
+    /** Sends the difference between the previous and the new text of the field. */
     fun liveEdit(old: String, new: String) {
+        if (link.value.kind == LinkKind.TV) {
+            tv.edit(old, new)
+            hub.spark()
+            return
+        }
         val edit = TextTyper.edit(old, new)
         repeat(edit.deletions) { hub.queueStroke(KeyStroke(0, Keys.BACKSPACE)) }
         typeText(edit.added)
     }
 
-    /** Types text on the computer (also what was said by voice). */
+    /** Types text on the other device (also what was said by voice). */
     fun typeText(text: String) {
-        if (text.isEmpty()) return
-        if (hub.transport()?.supportsUnicodeText == true) {
-            hub.queueText(text)
-        } else {
-            val plan = TextTyper.plan(text)
-            if (plan.skipped > 0) _skipped.update { it + plan.skipped }
-            for (stroke in plan.strokes) hub.queueStroke(stroke)
-        }
+        val skipped = hub.queueText(text)
+        if (skipped > 0) _skipped.update { it + skipped }
     }
 
     fun clearSkipped() {
         _skipped.value = 0
     }
 
-    fun volumeKeysActive(): Boolean =
-        hub.controlVisible && link.value.connected && settings.value.volumeKeys != VolumeKeysMode.OFF
+    fun volumeKeysActive(): Boolean = hub.controlVisible && link.value.connected && settings.value.volumeKeys != VolumeKeysMode.OFF
 
-    /** Phone volume buttons while the control screen is open. Returns true when the key was used. */
+    /** Phone volume buttons while the remote is open. Returns true when the key was used. */
     fun onVolumeKey(up: Boolean): Boolean {
         if (!hub.controlVisible || !link.value.connected) return false
         when (settings.value.volumeKeys) {
             VolumeKeysMode.OFF -> return false
-            VolumeKeysMode.VOLUME -> hub.transport()?.sendConsumer(if (up) ConsumerKeys.VOLUME_UP else ConsumerKeys.VOLUME_DOWN)
+            VolumeKeysMode.VOLUME -> media(if (up) ConsumerKeys.VOLUME_UP else ConsumerKeys.VOLUME_DOWN)
             VolumeKeysMode.SLIDES -> hub.queueStroke(KeyStroke(0, if (up) Keys.LEFT else Keys.RIGHT))
         }
         return true
-    }
-
-    /** Runs a blocking Bluetooth query off the main thread. */
-    fun refreshPairedAsync() {
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.Default) { hid.pairedDevices() }
-            _paired.value = list
-        }
     }
 
     private companion object {
@@ -495,10 +505,6 @@ class MainViewModel(container: AppContainer) : ViewModel() {
         const val FRAME_TIMEOUT_MS = 6_000L
         const val FRAME_RETRY_MS = 700L
         const val MIN_FRAME_MS = 45L
+        const val PROGRAM_UPDATE_MS = 90_000L
     }
 }
-
-/** Last picture of the computer screen; [blocked] while Windows does not allow pictures. */
-data class ScreenUiState(val bitmap: Bitmap? = null, val blocked: Boolean = false)
-
-enum class WakeStatus { NONE, SENT, FAILED }

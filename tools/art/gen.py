@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Ikonka, shrift va ilova belgisini yasaydi.
+
+python3 tools/art/gen.py PHOSPHOR SHRIFT
+  PHOSPHOR: `npm pack @phosphor-icons/core` ichidagi "assets" papkasi (MIT litsenziya)
+  SHRIFT:   play-400.ttf va play-700.ttf turgan papka (Play, SIL Open Font License)
+"""
+import os
+import re
+import sys
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+
+RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "res")
+HEAD = '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="%gdp" android:height="%gdp" android:viewportWidth="%g" android:viewportHeight="%g">\n'
+
+# Rezina klavishga bosilgan belgilar kabi: to'ldirilgan (fill) uslub.
+ICONS = {
+    "mouse": "mouse-simple", "keyboard": "keyboard", "player": "play-pause", "screen": "monitor", "tv": "television-simple",
+    "more": "dots-nine", "apps": "squares-four", "slides": "presentation", "files": "files", "folder": "folder-open",
+    "power": "power", "game": "game-controller", "magic": "magic-wand", "clipboard": "clipboard-text", "cast": "screencast",
+    "settings": "gear-six", "back": "arrow-left", "close": "x", "check": "check-fat", "add": "plus", "minus": "minus", "trash": "trash",
+    "edit": "pencil-simple", "search": "magnifying-glass", "volume_up": "speaker-high", "volume_down": "speaker-low", "mute": "speaker-slash",
+    "previous": "skip-back", "next": "skip-forward", "rewind": "rewind", "forward": "fast-forward", "stop": "stop", "play": "play",
+    "pause": "pause", "full": "corners-out", "full_exit": "corners-in", "up": "caret-up", "down": "caret-down", "left": "caret-left",
+    "right": "caret-right", "enter": "arrow-elbow-down-left", "backspace": "backspace", "home": "house-simple", "menu": "list",
+    "tv_back": "arrow-u-up-left", "input": "sign-in", "numpad": "numpad", "swipe": "hand-swipe-right", "air": "hand-pointing",
+    "mic": "microphone", "send": "paper-plane-tilt", "usb": "usb", "globe": "globe-simple", "laptop": "laptop", "bluetooth": "bluetooth",
+    "wifi": "wifi-high", "wifi_off": "wifi-slash", "lock": "lock-simple", "moon": "moon", "restart": "arrow-clockwise", "timer": "timer",
+    "screen_off": "eye-slash", "download": "download-simple", "update": "arrows-clockwise", "bug": "bug", "info": "info",
+    "question": "question", "window": "app-window", "desktop": "desktop", "copy": "copy", "link": "link", "note": "note",
+    "calculator": "calculator", "star": "star", "heart": "heart", "image": "image", "film": "film-strip", "music": "music-notes",
+    "subtitles": "subtitles", "laser": "cursor-click", "vibrate": "vibrate", "theme": "sun", "sliders": "sliders-horizontal",
+    "tap": "hand-tap", "undo": "arrow-counter-clockwise", "phone": "device-mobile", "plug": "plug", "plugs": "plugs-connected",
+    "wake": "lightning", "shield": "shield-check", "warning": "warning", "grip": "dots-six-vertical", "book": "book-open",
+    "study": "graduation-cap", "slate": "film-slate", "cup": "coffee", "rocket": "rocket", "bulb": "lightbulb", "gauge": "gauge",
+    "document": "file-text", "table": "table", "video": "monitor-play", "share": "share-network", "scroll": "arrows-vertical",
+    "news": "sparkle", "text": "text-t", "wait": "hourglass-medium", "key": "command", "chart": "chart-bar", "camera": "camera",
+    "chevron": "caret-right", "remote": "device-mobile-speaker", "speed": "speedometer", "eye": "eye", "hand": "hand-swipe-left"
+}
+# Faqat chiziqli ko'rinishi aniq belgilar.
+BOLD = {"back", "close", "add", "minus", "enter", "chevron", "restart", "update", "undo", "full", "full_exit", "scroll", "tv_back", "menu", "search"}
+
+
+def vector(path, size, viewport, body):
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(HEAD % (size, size, viewport, viewport) + body + "</vector>\n")
+
+
+def icons(assets):
+    folder = os.path.join(RES, "drawable")
+    for name in os.listdir(folder):
+        if name.startswith("ic_"):
+            os.remove(os.path.join(folder, name))
+    for name, source in ICONS.items():
+        weight = "bold" if name in BOLD else "fill"
+        with open("%s/%s/%s-%s.svg" % (assets, weight, source, weight), encoding="utf-8") as handle:
+            svg = handle.read()
+        paths = re.findall(r'<path[^>]*\sd="([^"]+)"', svg)
+        assert paths and "<circle" not in svg and svg.count("<rect") <= 1, name
+        vector("%s/ic_%s.xml" % (folder, name), 24, 256,
+               "".join('    <path android:fillColor="#FF000000" android:pathData="%s" />\n' % d for d in paths))
+
+
+# Ilova belgisi: qora sichqoncha, simi vilka bilan tugaydi. Koordinatalar 108 x 108 maydonda.
+CORD = "M54 47 C54 36 43 38 43 29.5 C43 21.5 54 20.5 62 24.5"
+MOUSE = "M54 46 C62.8 46 69 52.2 69 61 V70 C69 78.8 62.8 85 54 85 C45.2 85 39 78.8 39 70 V61 C39 52.2 45.2 46 54 46 Z"
+WHEEL = "M54 53 A2.6 2.6 0 0 1 56.6 55.6 V62 A2.6 2.6 0 0 1 51.4 62 V55.6 A2.6 2.6 0 0 1 54 53 Z"
+PLUG = "M60.5 17.5 L68 21.2 A2.5 2.5 0 0 1 69.2 24.5 L65.6 31.9 A2.5 2.5 0 0 1 62.2 33 L57.8 30.8 C54.5 29.2 53.2 25.6 54.7 22.6 L57.2 18.6 A2.5 2.5 0 0 1 60.5 17.5 Z"
+PRONGS = ("M68.3 23.4 L74.6 26.5", "M65.9 28.4 L72.2 31.5")
+
+
+def launcher():
+    folder = os.path.join(RES, "drawable")
+
+    def art(dark, wheel):
+        body = '    <path android:pathData="%s" android:strokeColor="%s" android:strokeWidth="4.6" android:strokeLineCap="round" />\n' % (CORD, dark)
+        body += "".join('    <path android:pathData="%s" android:strokeColor="%s" android:strokeWidth="2.8" android:strokeLineCap="round" />\n' % (d, dark) for d in PRONGS)
+        body += '    <path android:pathData="%s" android:fillColor="%s" />\n' % (PLUG, dark)
+        return body + '    <path android:fillType="evenOdd" android:pathData="%s%s" android:fillColor="%s" />\n' % (MOUSE, "" if wheel else " " + WHEEL, dark) + \
+            ('    <path android:pathData="%s" android:fillColor="%s" />\n' % (WHEEL, wheel) if wheel else "")
+
+    vector(folder + "/ic_launcher_foreground.xml", 108, 108, art("#FF17181A", "#FFFF6A13"))
+    vector(folder + "/ic_launcher_mono.xml", 108, 108, art("#FF000000", None))
+    # Bildirishnoma belgisi: o'sha rasm, chetlarisiz.
+    inner = art("#FFFFFFFF", None).replace("    <path", "        <path")
+    vector(folder + "/ic_notification.xml", 24, 24,
+           '    <group android:scaleX="0.325" android:scaleY="0.325" android:translateX="-5.9" android:translateY="-4.6">\n' + inner + "    </group>\n")
+
+
+def fonts(source):
+    folder = os.path.join(RES, "font")
+    os.makedirs(folder, exist_ok=True)
+    text = "".join(map(chr, list(range(0x20, 0x7F)) + list(range(0xA0, 0x180)) + list(range(0x400, 0x500)))) + "–—‘’‚“”„•…‰‹›€→←↑↓−×·ʻʼ№"
+    for weight in ("400", "700"):
+        font = TTFont("%s/play-%s.ttf" % (source, weight))
+        options = subset.Options()
+        options.layout_features = ["kern", "liga", "tnum", "mark", "mkmk", "ccmp", "locl"]
+        options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
+        cutter = subset.Subsetter(options)
+        cutter.populate(text=text)
+        cutter.subset(font)
+        font.save("%s/play_%s.ttf" % (folder, weight))
+
+
+if __name__ == "__main__":
+    icons(sys.argv[1])
+    launcher()
+    fonts(sys.argv[2])
