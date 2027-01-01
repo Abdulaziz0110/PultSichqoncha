@@ -107,7 +107,10 @@ class Phone(object):
 
     def line(self, kind=None):
         while True:
-            closed = safe.read_box(self.reader.read)
+            try:
+                closed = safe.read_box(self.reader.read)
+            except ConnectionError:      # Windows reports a closed link this way
+                return None
             if not closed:
                 return None
             data = self.incoming.open(closed)
