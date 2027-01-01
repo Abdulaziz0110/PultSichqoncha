@@ -113,8 +113,8 @@ object NetProtocol {
     }
 
     /** Asks the PC program to download [path] from the phone's file server (and to open it when [open]). */
-    fun fetch(port: Int, path: String, open: Boolean, name: String): String =
-        "G $port $path ${if (open) 1 else 0} " + encodeBase64(name.take(200))
+    fun fetch(port: Int, path: String, open: Boolean, name: String, key: String? = null): String =
+        "G $port $path ${if (open) 1 else 0} " + encodeBase64(name.take(200)) + if (key == null) "" else " $key"
 
     /** Comparison whose time does not depend on where the texts differ. */
     fun sameText(a: String, b: String): Boolean =

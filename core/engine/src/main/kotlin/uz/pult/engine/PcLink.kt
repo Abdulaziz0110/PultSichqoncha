@@ -15,7 +15,15 @@ data class PcInfo(
 ) {
     val hasScreen: Boolean get() = "screen" in features
     val hasFiles: Boolean get() = "files" in features
+    val hasVolume: Boolean get() = "volume" in features
+    val hasWindows: Boolean get() = "windows" in features
+
+    /** The program can replace itself with the newer one inside this app. */
+    val canUpdate: Boolean get() = "update" in features
 }
+
+/** A window on the desktop of the computer. */
+data class PcWindow(val id: Long, val title: String)
 
 /** One line of the PC program after the handshake. */
 sealed interface PcMessage {
@@ -33,6 +41,11 @@ sealed interface PcMessage {
     data object NoFrame : PcMessage
 
     class Frame(val width: Int, val height: Int, val jpeg: ByteArray) : PcMessage
+    /** Volume of the computer 0..100, or null when it has no sound. */
+    data class Volume(val level: Int?, val muted: Boolean) : PcMessage
+    data class Windows(val windows: List<PcWindow>) : PcMessage
+    /** The program took the new version (and starts again now), or could not. */
+    data class Updated(val ok: Boolean) : PcMessage
 }
 
 /** Order of the values matters only for the names: [wire] is what the PC program understands. */
@@ -48,6 +61,11 @@ enum class PowerAction(val wire: String) {
 /** Commands and answers added by version 3 of the PC program (see pult_server.py). */
 object PcProtocol {
     const val GET_CLIPBOARD = "Y"
+    const val GET_VOLUME = "L"
+    const val GET_WINDOWS = "Q"
+
+    /** Version of the PC program inside this app. */
+    const val PROGRAM_VERSION = 4
     const val MAX_CLIPBOARD_CHARS = 50_000
     const val MAX_POSITION = 65_535
     const val MAX_POWER_DELAY = 24 * 3600
@@ -72,7 +90,18 @@ object PcProtocol {
 
     fun autostart(on: Boolean): String = if (on) "J 1" else "J 0"
 
-    fun uploadTicket(number: Int, port: Int, path: String): String = "U $number $port $path"
+    /** [key] closes the file; programs older than version 4 get none. */
+    fun uploadTicket(number: Int, port: Int, path: String, key: String? = null): String =
+        "U $number $port $path" + if (key == null) "" else " $key"
+
+    fun setVolume(level: Int): String = "L " + level.coerceIn(0, 100)
+
+    fun mute(on: Boolean): String = if (on) "L m 1" else "L m 0"
+
+    fun window(id: Long, close: Boolean): String = "Q $id " + if (close) "close" else "focus"
+
+    /** Tells the program to replace itself with the file at [path]. */
+    fun update(port: Int, path: String, sha256: String, key: String): String = "N $port $path $sha256 $key"
 
     /**
      * Turns what the user typed into something the computer can open: a web address gets "https://", a program name
@@ -96,8 +125,16 @@ object PcProtocol {
             "Y" -> PcMessage.Clipboard(parts.getOrNull(1)?.let { NetProtocol.decodeBase64(it) } ?: "")
             "U" -> parts.getOrNull(1)?.toIntOrNull()?.let { PcMessage.UploadRequest(it) }
             "F" -> parseFrame(parts)
+            "L" -> if (parts.size == 3) PcMessage.Volume(parts[1].toIntOrNull()?.coerceIn(0, 100), parts[2] == "1") else null
+            "Q" -> PcMessage.Windows(parseWindows(parts.getOrNull(1)?.let { NetProtocol.decodeBase64(it) }.orEmpty()))
+            "N" -> PcMessage.Updated(parts.getOrNull(1) == "1")
             else -> null
         }
+    }
+
+    private fun parseWindows(text: String): List<PcWindow> = text.lines().mapNotNull { line ->
+        val id = line.substringBefore('\t').toLongOrNull() ?: return@mapNotNull null
+        PcWindow(id, line.substringAfter('\t', "").trim()).takeIf { it.title.isNotEmpty() }
     }
 
     private fun parseFrame(parts: List<String>): PcMessage? {

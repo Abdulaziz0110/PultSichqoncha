@@ -305,4 +305,58 @@ class ShareServerTest {
         assertEquals("1.5 MB", Lan.formatSize(1_572_864))
         assertEquals("512 B", Lan.formatSize(512))
     }
+
+    @Test
+    fun closedFilesForThePcProgram() {
+        val key = SafeFile.newKey()
+        val path = server.ticket(backend.files()[0], key)
+        val answer = call("GET $path HTTP/1.1")
+        assertEquals(200, answer.status)
+        assertEquals(SafeFile.sealedSize(video.size.toLong()).toString(), answer.headers["content-length"])
+        assertFalse(answer.body.copyOf(1000).contentEquals(video.copyOf(1000)))
+        assertArrayEquals(video, SafeFile.reader(ByteArrayInputStream(answer.body), key).readBytes())
+        assertEquals(Triple(video.size.toLong(), true, false), events.last().let { Triple(it.done, it.finished, it.failed) })
+        // Size not known in advance.
+        val open = call("GET ${server.ticket(backend.files()[1], key)} HTTP/1.1")
+        assertEquals("<b>", String(SafeFile.reader(ByteArrayInputStream(open.body), key).readBytes()))
+    }
+
+    @Test
+    fun closedFilesFromThePcProgram() {
+        val batch = SafeFile.newKey()
+        val path = server.uploadTicket(batch)
+        val body = ByteArrayOutputStream().also { out ->
+            SafeFile.writer(out, SafeFile.keyOf(batch, "aa01")).apply {
+                write(video)
+                finish()
+            }
+        }.toByteArray()
+        fun post(query: String, data: ByteArray) = call("POST $path?name=Dars.mp4$query HTTP/1.1\nX-Pult: 1\nContent-Length: ${data.size}", data)
+        assertEquals(200, post("&sealed=aa01&size=${video.size}", body).status)
+        assertArrayEquals(video, received["Dars.mp4"])
+        // Open files, a wrong key and a missing size are not accepted over a closed link.
+        received.clear()
+        assertEquals(400, post("", video).status)
+        assertEquals(400, post("&sealed=aa01", body).status)
+        assertEquals(500, post("&sealed=aa02&size=${video.size}", body).status)
+        assertTrue(received.isEmpty())
+        // The open link of old programs does not take closed files.
+        val old = server.uploadTicket()
+        assertEquals(400, call("POST $old?name=a&sealed=aa01&size=5 HTTP/1.1\nX-Pult: 1\nContent-Length: ${body.size}", body).status)
+    }
+
+    @Test
+    fun filesForATv() {
+        val path = server.mediaPath(backend.files()[0])
+        assertTrue(path, path.startsWith("/m/") && path.endsWith("/media.mp4"))
+        val head = call("HEAD $path HTTP/1.1")
+        assertEquals("video/mp4", head.headers["content-type"])
+        assertEquals("bytes", head.headers["accept-ranges"])
+        assertEquals("Streaming", head.headers["transfermode.dlna.org"])
+        assertTrue(head.headers.getValue("contentfeatures.dlna.org").startsWith("DLNA.ORG_OP=01"))
+        val part = call("GET $path HTTP/1.1\nRange: bytes=100-199")
+        assertEquals(206, part.status)
+        assertArrayEquals(video.copyOfRange(100, 200), part.body)
+        assertEquals(404, call("GET /m/abc/media.mp4 HTTP/1.1").status)
+    }
 }

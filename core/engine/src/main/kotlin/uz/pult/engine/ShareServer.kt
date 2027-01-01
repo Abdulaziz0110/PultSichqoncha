@@ -84,9 +84,11 @@ class ShareServer(
 ) {
     private val random = SecureRandom()
     private val sessions = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    private val tickets = ConcurrentHashMap<String, SharedFile>()
+    private val tickets = ConcurrentHashMap<String, Ticket>()
     private val sockets = Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
-    private val uploads = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    /** Upload tickets with the key the files are closed with ("" = open). */
+    private val uploads = ConcurrentHashMap<String, String>()
     private val waiting = LinkedHashMap<String, WaitingVisitor>()
 
     /** Addresses the user sent away: they may use the PIN, but do not ask again for a while. Guarded by [waiting]. */
@@ -141,18 +143,28 @@ class ShareServer(
         backend.onVisitors(emptyList())
     }
 
-    /** Path under which the PC program can download [file] without the PIN. */
-    fun ticket(file: SharedFile): String {
-        val key = token()
-        tickets[key] = file
-        return "/d/$key"
+    private class Ticket(val file: SharedFile, val key: String?)
+
+    /** Path under which the PC program can download [file] without the PIN; with [key] the file travels closed. */
+    fun ticket(file: SharedFile, key: String? = null): String {
+        val id = token()
+        tickets[id] = Ticket(file, key)
+        return "/d/$id"
+    }
+
+    /** Path a TV can play [file] from. The name at the end helps TVs that look at the extension. */
+    fun mediaPath(file: SharedFile): String {
+        val id = token()
+        tickets[id] = Ticket(file, null)
+        val extension = file.name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(5)
+        return "/m/$id/media" + if (extension.isEmpty()) "" else ".$extension"
     }
 
     /** Path to which the PC program may send files without the PIN. */
-    fun uploadTicket(): String {
-        val key = token()
-        uploads.add(key)
-        return "/u/$key"
+    fun uploadTicket(key: String? = null): String {
+        val id = token()
+        uploads[id] = key.orEmpty()
+        return "/u/$id"
     }
 
     // ------------------------------------------------------------------ visitors
@@ -268,8 +280,17 @@ class ShareServer(
     private fun handle(socket: Socket, head: HttpHead, input: InputStream, output: OutputStream) {
         val get = head.method == "GET" || head.method == "HEAD"
         if (get && head.path.startsWith("/d/")) {
-            val file = tickets[head.path.substring(3)]
-            if (file == null) sendText(output, 404, "Not found") else sendFile(output, head, file, file.name, true, TransferKind.TO_SCREEN)
+            val ticket = tickets[head.path.substring(3)]
+            when {
+                ticket == null -> sendText(output, 404, "Not found")
+                ticket.key != null -> sendClosedFile(output, ticket.file, ticket.key)
+                else -> sendFile(output, head, ticket.file, ticket.file.name, true, TransferKind.TO_SCREEN)
+            }
+            return
+        }
+        if (get && head.path.startsWith("/m/")) {
+            val file = tickets[head.path.substring(3).substringBefore('/')]?.file
+            if (file == null) sendText(output, 404, "Not found") else sendFile(output, head, file, file.name, false, TransferKind.TO_SCREEN, media = true)
             return
         }
         if (head.method == "POST" && head.path == "/pin") {
@@ -277,7 +298,8 @@ class ShareServer(
             return
         }
         if (head.method == "POST" && head.path.startsWith("/u/")) {
-            if (uploads.contains(head.path.substring(3))) receive(head, input, output) else sendText(output, 403, "Forbidden")
+            val key = uploads[head.path.substring(3)]
+            if (key == null) sendText(output, 403, "Forbidden") else receive(head, input, output, key)
             return
         }
         val session = head.cookie(COOKIE)
@@ -440,7 +462,8 @@ class ShareServer(
         file: SharedFile,
         name: String,
         attachment: Boolean,
-        kind: TransferKind
+        kind: TransferKind,
+        media: Boolean = false
     ) {
         val input = try {
             file.open()
@@ -461,6 +484,10 @@ class ShareServer(
                 headers.add("Content-Length: " + (span?.length ?: file.size))
             }
             if (span != null) headers.add("Content-Range: bytes ${span.first}-${span.last}/${file.size}")
+            if (media) {
+                headers.add("contentFeatures.dlna.org: " + uz.pult.engine.tv.Dlna.features(file.mime))
+                headers.add("transferMode.dlna.org: " + if (file.mime.startsWith("image/")) "Interactive" else "Streaming")
+            }
             writeHead(output, if (span == null) 200 else 206, headers)
             if (head.method == "HEAD") {
                 output.flush()
@@ -474,6 +501,28 @@ class ShareServer(
                 track(kind, name, file.size) { progress -> copy(stream, output, file.size, progress) }
             }
             output.flush()
+        }
+    }
+
+    private fun sendClosedFile(output: OutputStream, file: SharedFile, key: String) {
+        val input = try {
+            file.open()
+        } catch (e: IOException) {
+            sendText(output, 404, "Not found")
+            return
+        } catch (e: SecurityException) {
+            sendText(output, 404, "Not found")
+            return
+        }
+        input.use { stream ->
+            val headers = arrayListOf("Content-Type: application/octet-stream")
+            if (file.size >= 0) headers.add("Content-Length: " + SafeFile.sealedSize(file.size))
+            writeHead(output, 200, headers)
+            track(TransferKind.TO_SCREEN, file.name, file.size) { progress ->
+                val closed = SafeFile.writer(output, key)
+                copy(stream, closed, file.size, progress)
+                closed.finish()
+            }
         }
     }
 
@@ -515,7 +564,7 @@ class ShareServer(
         }
     }
 
-    private fun receive(head: HttpHead, input: InputStream, output: OutputStream) {
+    private fun receive(head: HttpHead, input: InputStream, output: OutputStream, batchKey: String = "") {
         // The custom header can not be sent by another web site without permission of this server.
         if (head.headers["x-pult"] != "1") {
             sendText(output, 403, "Forbidden")
@@ -527,10 +576,22 @@ class ShareServer(
             return
         }
         val name = ShareHttp.safeFileName(head.query["name"].orEmpty())
+        val number = head.query["sealed"]
+        val size = if (number == null) length else head.query["size"]?.toLongOrNull() ?: -1
+        // Over a closed link only closed files are taken.
+        if (number == null && batchKey.isNotEmpty() || number != null && (batchKey.isEmpty() || size < 0)) {
+            sendText(output, 400, "Bad request")
+            return
+        }
         var stored = false
         try {
-            track(TransferKind.FROM_COMPUTER, name, length) { progress ->
-                backend.receive(name, length, BodyStream(input, length, progress))
+            track(TransferKind.FROM_COMPUTER, name, size) { progress ->
+                if (number == null) {
+                    backend.receive(name, length, BodyStream(input, length, progress))
+                } else {
+                    val open = SafeFile.reader(BodyStream(input, length) {}, SafeFile.keyOf(batchKey, number))
+                    backend.receive(name, size, BodyStream(open, size, progress))
+                }
             }
             stored = true
         } catch (e: IOException) {
