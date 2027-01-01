@@ -124,7 +124,8 @@ fun RemoteScreen(vm: MainViewModel, onNavigate: (String) -> Unit) {
     val device = devices.firstOrNull { it.id == link.deviceId } ?: if (link.phase == LinkPhase.OFF) devices.firstOrNull() else null
     val sections = sectionsFor(link, device, info, tv.abilities)
     val family = if (sections.first() == Section.TV) "tv" else if (Section.SCREEN in sections) "pc" else "bt"
-    var chosen by rememberSaveable(family) { mutableStateOf(Section.entries.firstOrNull { it.name == vm.lastSection(family) } ?: sections.first()) }
+    // Saved apart for every kind of device: a television that was just added opens with its remote.
+    var chosen by rememberSaveable(family, key = "section_$family") { mutableStateOf(Section.entries.firstOrNull { it.name == vm.lastSection(family) } ?: sections.first()) }
     val section = if (chosen in sections) chosen else sections.first()
     val choose: (Section) -> Unit = {
         chosen = it

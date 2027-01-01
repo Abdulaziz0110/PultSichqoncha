@@ -205,6 +205,23 @@ class RemoteTest {
         assertEquals(2, phone.app.settings.devices.value.size)
     }
 
+    /** The computer was left at "Yana": a television added from there must still open with its remote. */
+    @Test
+    fun newTelevisionOpensWithItsRemote() {
+        computer()
+        helpers.add(Room.open())
+        phone.tap("Yana")
+        phone.pass(300)
+        phone.tap(phone.app.hub.state.value.name.orEmpty())
+        phone.pass(300)
+        phone.tap("Qurilma qo'shish")
+        phone.tap("Televizor")
+        phone.pass(300)
+        phone.see("Samsung Q60 yotoqxona")
+        phone.tap("Samsung Q60 yotoqxona")
+        phone.until(what = "TV pulti") { phone.app.hub.state.value.let { it.connected && it.name == "Samsung Q60 yotoqxona" } && phone.can("Bosh") }
+    }
+
     /** A key of the widget connects the device used last and is pressed then. */
     @Test
     fun keysOutsideTheApp() {

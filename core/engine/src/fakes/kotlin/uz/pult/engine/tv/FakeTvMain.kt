@@ -5,12 +5,14 @@ import kotlin.concurrent.thread
 /**
  * Runs the fake TVs in a process of their own, on the ports of real TVs, so that the app and other remote control
  * programs can be tried with them. What the TVs are told is printed; lines on the standard input make them talk.
+ * With the word "android" only the Android TV runs: one address can not be three televisions at once.
  */
-fun main() {
+fun main(args: Array<String>) {
     val android = FakeAndroidTv(pairingPort = AndroidTv.PAIRING_PORT, remotePort = AndroidTv.REMOTE_PORT)
-    val samsung = FakeSamsung(TvIdentity.create(), SamsungTv.SECURE_PORT).start()
-    FakeSamsung(null, SamsungTv.PLAIN_PORT).start()
-    val lg = FakeLg(TvIdentity.create(), LgTv.SECURE_PORT).start()
+    val others = if ("android" in args) emptyList() else {
+        FakeSamsung(null, SamsungTv.PLAIN_PORT).start()
+        listOf("samsung" to FakeSamsung(TvIdentity.create(), SamsungTv.SECURE_PORT).start().done, "lg" to FakeLg(TvIdentity.create(), LgTv.SECURE_PORT).start().done)
+    }
     println("READY")
     thread(isDaemon = true) {
         while (true) {
@@ -25,7 +27,7 @@ fun main() {
     }
     while (true) {
         android.codes.poll()?.let { println("CODE $it") }
-        for ((name, queue) in listOf("android" to android.done, "samsung" to samsung.done, "lg" to lg.done)) {
+        for ((name, queue) in listOf("android" to android.done) + others) {
             while (true) println(name + " " + (queue.poll() ?: break).replace("\n", "|"))
         }
         System.out.flush()

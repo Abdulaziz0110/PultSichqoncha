@@ -121,7 +121,7 @@ def ev(app):
 
 class Tvs(object):
     def __init__(self):
-        self.p = subprocess.Popen(['java', '-cp', ':'.join(glob.glob('tvs/*.jar')), 'uz.pult.engine.tv.FakeTvMainKt'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.p = subprocess.Popen(['java', '-cp', ':'.join(glob.glob('tvs/*.jar')), 'uz.pult.engine.tv.FakeTvMainKt', 'android'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.q, self.seen = queue.Queue(), []
         threading.Thread(target=lambda: [self.q.put(l.strip()) for l in self.p.stdout], daemon=True).start()
         self.line('READY', 30)
@@ -241,7 +241,7 @@ try:
     tvs = Tvs(); time.sleep(1); tap('Uy-PC', exact=False); time.sleep(.5); tap("Qurilma qo'shish"); tap('Televizor'); time.sleep(5)
     tap('Televizor manzili (IP)'); adb('shell', 'input', 'text', '10.0.2.2'); time.sleep(.5); tap('Ulash', scroll=0)
     wait('Televizor ekranidagi kodni yozing', 40); tv = tvs.line('CODE ').split()[1]; time.sleep(1); shot('22-tv-kod'); adb('shell', 'input', 'text', tv)
-    wait('Bosh', 30, True); time.sleep(1); shot('23-tv'); need(True, 'Android TV is paired with its code')
+    wait('Bosh', 30, True); time.sleep(1); shot('23-tv'); need(True, 'Android TV is paired with its code and its remote is open')
     tap('Bosh'); tvs.line('android key 3 '); need(True, 'home key arrives at the TV'); tap('OK'); tvs.line('android key 23'); need(True, 'OK arrives at the TV')
     adb('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); wait('Ulangan', 40); tap('Menyu'); tvs.line('android key'); need(True, 'TV is connected again without a code')
     # settings, dark
