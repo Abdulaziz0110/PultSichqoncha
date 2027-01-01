@@ -261,5 +261,5 @@ finally:
     if tvs:
         tvs.p.kill()
     with open(OUT + '/log.txt', 'w') as f:
-        f.write('\n'.join(passed) + '\n---\n' + '\n'.join(logs) + '\n---\n' + (repr(app.tools.events[-20:]) if app else '') + '\n---\n' + adb('logcat', '-d', '-b', 'crash')[-6000:])
+        f.write('\n'.join(passed) + '\n---\n' + '\n'.join(logs) + '\n---\n' + (repr(app.tools.events[-20:]) if app else '') + '\n---\n' + adb('logcat', '-d', '-b', 'crash')[:9000])
         f.write('\n---\n' + '\n'.join(l for l in adb('logcat', '-d').splitlines() if re.search(r'pult|Pult|TvLink|NetLink|AndroidRuntime', l))[-12000:])

@@ -271,11 +271,17 @@ class TvLink(
         _state.update { it.copy(status = TvStatus.IDLE, error = TvError.NONE, tv = TvState(), abilities = emptySet(), again = false) }
     }
 
+    /** Ending an encrypted link still writes to the network: Android does not allow that on the thread of the screen. */
     private fun closeLink() {
-        remote?.close()
+        val r = remote
+        val p = pairing
         remote = null
-        pairing?.close()
         pairing = null
+        if (r == null && p == null) return
+        scope.launch(Dispatchers.IO) {
+            r?.close()
+            p?.close()
+        }
     }
 
     private fun phoneName(): String = Build.MODEL.ifBlank { "Pult Sichqoncha" }
