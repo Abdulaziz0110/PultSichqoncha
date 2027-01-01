@@ -187,7 +187,7 @@ try:
     need(until(lambda: ''.join(e[1] for e in ev(app) if e[0] == 'text') == 'salom'), 'live typing'); time.sleep(1); shot('08-yozish-klaviatura'); back()
     shot('09-yozish'); tap('Tahrir'); tap('Nusxa'); need(until(lambda: ('key', 1, 6) in ev(app)), 'copy key')
     tap('Ijro', last=True); wait('35%'); shot('10-ijro'); tap('Ovozsiz'); need(until(lambda: ('mute', True) in app.tools.events), 'mute')
-    y = center(wait('%', 5))[1] / H; swipe(.42, y, .6, y, 400); need(until(lambda: any(e[0] == 'volume' and e[1] > 40 for e in app.tools.events)), 'volume slider')
+    y = center(wait('35%', 5, True))[1] / H; swipe(.42, y, .6, y, 400); need(until(lambda: any(e[0] == 'volume' and e[1] > 40 for e in app.tools.events)), 'volume slider')
     tap('Ekran', last=True); time.sleep(3); shot('11-ekran')
     n0 = len(ev(app)); adb('shell', 'input', 'tap', str(W // 2), str(int(H * .25)))
     need(until(lambda: any(e[0] == 'moveto' for e in ev(app)[n0:]) and ('button', 1, True) in ev(app)[n0:]), 'touch on the picture clicks there')
