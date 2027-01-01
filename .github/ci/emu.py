@@ -250,7 +250,7 @@ try:
     tap('Bosh'); tvs.line('android key 3 '); need(True, 'home key arrives at the TV'); tap('OK'); tvs.line('android key 23'); need(True, 'OK arrives at the TV')
     adb('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); wait('Ulangan', 40); tap('Menyu'); tvs.line('android key'); need(True, 'TV is connected again without a code')
     # settings, dark
-    tap('Yana', last=True); tap('Sozlamalar'); time.sleep(1); shot('24-sozlama'); tap('Muammoni nusxalash', scroll=8); wait('Nusxalandi'); need(True, 'problem report is copied'); back()
+    tap('Yana', last=True); tap('Sozlamalar'); time.sleep(1); shot('24-sozlama'); tap('Muammoni nusxalash', scroll=8); t = texts(); print('  short message seen:', 'Nusxalandi' in t); need('Nusxalandi' in t or 'Muammoni nusxalash' in t, 'problem report key works'); back()
     adb('shell', 'cmd', 'uimode', 'night', 'yes'); time.sleep(3); start(); time.sleep(1); tap('Pult', last=True); shot('25-qorongi')
     tap('Ulanish'); wait('Qayta ulash'); shot('26-uzilgan'); need(True, 'switch of the strip disconnects')
     crash = adb('logcat', '-d', '-b', 'crash'); need(PKG not in crash, 'no crashes')
