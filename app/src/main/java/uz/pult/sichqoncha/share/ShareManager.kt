@@ -16,9 +16,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.UUID
@@ -33,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uz.pult.engine.Lan
 import uz.pult.engine.PcProtocol
+import uz.pult.engine.SafeFile
 import uz.pult.engine.ShareHttp
 import uz.pult.engine.ShareBackend
 import uz.pult.engine.ShareServer
@@ -40,6 +44,7 @@ import uz.pult.engine.SharedFile
 import uz.pult.engine.Transfer
 import uz.pult.engine.TransferKind
 import uz.pult.engine.Visitor
+import uz.pult.engine.toHex
 import uz.pult.sichqoncha.R
 import uz.pult.sichqoncha.data.SettingsStore
 import uz.pult.sichqoncha.link.PcInbox
@@ -75,6 +80,22 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val program: SharedFile? = findProgram()
+
+    /** SHA-256 of the PC program inside the app, calculated when it is needed for the first time. */
+    private val programHash: String? by lazy {
+        program?.let { file ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.open().use { input ->
+                val buffer = ByteArray(BUFFER)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            digest.digest().toHex()
+        }
+    }
     private val _state = MutableStateFlow(ShareUiState(hasProgram = program != null))
     val state: StateFlow<ShareUiState> = _state.asStateFlow()
 
@@ -88,7 +109,7 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
 
         override fun program(): SharedFile? = this@ShareManager.program
 
-        override fun programCode(): String = settings.phoneCode()
+        override fun programCode(): String = settings.phoneSecret()
 
         override fun receive(name: String, length: Long, input: InputStream) = store(name, input)
 
@@ -115,15 +136,16 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     }
 
     init {
-        inbox.onUploadRequest = { number, reply ->
+        inbox.onUploadRequest = { number, closed, reply ->
             scope.launch {
-                if (ensureStarted()) uploadPath()?.let { reply(PcProtocol.uploadTicket(number, _state.value.port, it)) }
+                val key = if (closed) SafeFile.newKey() else null
+                if (ensureStarted()) uploadPath(key)?.let { reply(PcProtocol.uploadTicket(number, _state.value.port, it, key)) }
             }
         }
     }
 
     @Synchronized
-    private fun uploadPath(): String? = server?.uploadTicket()
+    private fun uploadPath(key: String?): String? = server?.uploadTicket(key)
 
     fun answerVisitor(id: String, allow: Boolean) {
         scope.launch { answer(id, allow) }
@@ -138,7 +160,7 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     /** Name of the program file: it carries the code and address, so the computer connects without questions. */
     fun programFileName(): String {
         val address = _state.value.addresses.firstOrNull() ?: findAddresses().firstOrNull() ?: NO_ADDRESS
-        return ShareHttp.programName(settings.phoneCode(), address)
+        return ShareHttp.programName(settings.phoneSecret(), address)
     }
 
     /** Copy of the program that other apps (Telegram, mail) can read; null when it can not be made. */
@@ -274,8 +296,48 @@ class ShareManager(context: Context, private val settings: SettingsStore, privat
     @Synchronized
     private fun offer(file: SharedFile, open: Boolean) {
         val current = server ?: return
-        net.sendFetch(_state.value.port, current.ticket(file), open, file.name)
+        val key = if (net.state.value.sealed) SafeFile.newKey() else null
+        net.sendFetch(_state.value.port, current.ticket(file, key), open, file.name, key)
     }
+
+    /** Lets the connected PC program replace itself with the one inside this app. */
+    fun updateProgram() {
+        scope.launch {
+            val file = program ?: return@launch
+            val hash = try {
+                programHash ?: return@launch
+            } catch (e: IOException) {
+                Log.w(TAG, "Cannot read the program", e)
+                return@launch
+            }
+            if (ensureStarted()) offerProgram(file, hash)
+        }
+    }
+
+    @Synchronized
+    private fun offerProgram(file: SharedFile, hash: String) {
+        val current = server ?: return
+        val key = SafeFile.newKey()
+        net.sendLine(PcProtocol.update(_state.value.port, current.ticket(file, key), hash, key))
+    }
+
+    /** Address under which the screen at [host] can load [file]; null when the phone is in no network. */
+    suspend fun mediaAddress(file: SharedFile, host: String): String? = withContext(Dispatchers.IO) {
+        if (!ensureStarted()) return@withContext null
+        // The phone may be in several networks (Wi-Fi and hotspot): the one that leads to the screen counts.
+        val own = try {
+            DatagramSocket().use { socket ->
+                socket.connect(InetAddress.getByName(host), 9)
+                socket.localAddress.hostAddress
+            }
+        } catch (e: IOException) {
+            null
+        } ?: return@withContext null
+        mediaPath(file)?.let { "http://$own:${_state.value.port}$it" }
+    }
+
+    @Synchronized
+    private fun mediaPath(file: SharedFile): String? = server?.mediaPath(file)
 
     private fun describe(uri: Uri): SharedFile? {
         val resolver = appContext.contentResolver

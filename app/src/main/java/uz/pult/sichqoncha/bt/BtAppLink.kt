@@ -185,7 +185,7 @@ class BtAppLink(context: Context, private val inbox: PcInbox) : ProgramLink {
                 try {
                     while (true) {
                         val line = reader.readLine() ?: break
-                        inbox.onLine(line) { sendLine(it) }
+                        inbox.onLine(line, closed = false) { sendLine(it) }
                     }
                 } catch (e: IOException) {
                     Log.i(TAG, "link closed: " + e.message)

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.URI
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import uz.pult.engine.WakeOnLan
 
 /** LG TVs with webOS (since 2014): keys and pointer over a second WebSocket, the rest as requests over the first. */
 class LgTv(
@@ -70,6 +71,10 @@ class LgTv(
                 app.text("id").takeIf { it.isNotBlank() }?.let { TvApp(it, app.text("title").ifBlank { it }) }
             }
             if (apps.isNotEmpty()) publish(state.copy(apps = apps))
+        }
+        request("com.webos.service.connectionmanager/getinfo") { answer ->
+            val mac = listOf("wiredInfo", "wifiInfo").map { answer.obj(it).text("macAddress") }.firstOrNull { WakeOnLan.parseMac(it) != null }
+            if (mac != null && mac != next.mac) event(TvEvent.Paired(next.copy(mac = mac)))
         }
         request("com.webos.applicationManager/getForegroundAppInfo", subscribe = true) { answer ->
             publish(state.copy(app = answer.text("appId").ifBlank { null }))

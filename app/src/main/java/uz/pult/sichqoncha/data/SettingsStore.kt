@@ -6,14 +6,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uz.pult.engine.NetProtocol
+import uz.pult.engine.PcSecret
+import uz.pult.engine.tv.TvIdentity
 
-/** Settings and remembered connection details (SharedPreferences). */
+/** Settings, devices and buttons of the user (SharedPreferences). */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
+    private val _devices = MutableStateFlow(loadDevices())
+    val devices: StateFlow<List<Device>> = _devices.asStateFlow()
+
+    private val _links = MutableStateFlow(QuickLinkText.read(prefs.getString(KEY_LINKS, null)))
+    val links: StateFlow<List<QuickLink>> = _links.asStateFlow()
+
+    private val _buttons = MutableStateFlow(MyButtonText.read(prefs.getString(KEY_BUTTONS, null)))
+    val buttons: StateFlow<List<MyButton>> = _buttons.asStateFlow()
+
+    @Synchronized
     fun update(transform: (AppSettings) -> AppSettings) {
         val next = sanitize(transform(_state.value))
         _state.value = next
@@ -30,37 +42,46 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO, next.autoReconnect)
             .putBoolean(KEY_GESTURES, next.gestures)
             .putString(KEY_THEME, next.theme.name)
+            .putString(KEY_QUICK_KEYS, next.quickKeys.joinToString(",") { it.name })
+            .putString(KEY_PLAYER, next.player.name)
+            .putString(KEY_VOICE, next.voice)
+            .putBoolean(KEY_TV_SWIPE, next.tvSwipe)
             .apply()
     }
 
-    fun lastHost(): String = prefs.getString(KEY_LAST_HOST, "") ?: ""
+    // ------------------------------------------------------------------ devices
 
-    fun lastCode(): String = prefs.getString(KEY_LAST_CODE, "") ?: ""
-
-    fun saveLastHost(host: String, code: String) {
-        prefs.edit().putString(KEY_LAST_HOST, host).putString(KEY_LAST_CODE, code).apply()
-    }
-
-    private val _computers = MutableStateFlow(SavedItems.pcsFromText(prefs.getString(KEY_COMPUTERS, null)))
-    val computers: StateFlow<List<SavedPc>> = _computers.asStateFlow()
-
-    private val _links = MutableStateFlow(SavedItems.linksFromText(prefs.getString(KEY_LINKS, null)))
-    val links: StateFlow<List<QuickLink>> = _links.asStateFlow()
-
-    /** Puts the computer first in the list; a known one is replaced. */
+    /** Puts the device first in the list; a known one is replaced. */
     @Synchronized
-    fun rememberComputer(pc: SavedPc) {
-        val others = _computers.value.filter { it.id != pc.id && !(it.name == pc.name && (it.mac == null || pc.mac == null)) }
-        saveComputers((listOf(pc) + others).take(MAX_COMPUTERS))
+    fun remember(device: Device) {
+        val others = _devices.value.filter { it.id != device.id && !(it.kind == device.kind && device.kind == DeviceKind.PC && it.name == device.name && (it.mac == null || device.mac == null)) }
+        saveDevices((listOf(device) + others).take(MAX_DEVICES))
     }
+
+    /** Changes a known device without moving it. */
+    @Synchronized
+    fun change(id: String, transform: (Device) -> Device) = saveDevices(_devices.value.map { if (it.id == id) transform(it) else it })
 
     @Synchronized
-    fun forgetComputer(id: String) = saveComputers(_computers.value.filter { it.id != id })
+    fun forget(id: String) = saveDevices(_devices.value.filter { it.id != id })
 
-    private fun saveComputers(list: List<SavedPc>) {
-        _computers.value = list
-        prefs.edit().putString(KEY_COMPUTERS, SavedItems.pcsToText(list)).apply()
+    fun device(id: String): Device? = _devices.value.firstOrNull { it.id == id }
+
+    private fun saveDevices(list: List<Device>) {
+        if (list == _devices.value) return
+        _devices.value = list
+        prefs.edit().putString(KEY_DEVICES, DeviceText.write(list)).apply()
     }
+
+    private fun loadDevices(): List<Device> {
+        prefs.getString(KEY_DEVICES, null)?.let { return DeviceText.read(it) }
+        // First start of version 4: what version 3 remembered.
+        val old = DeviceText.readOldComputers(prefs.getString(KEY_COMPUTERS, null))
+        val bluetooth = prefs.getString(KEY_LAST_HID, null)?.ifBlank { null }?.let { listOf(Device("bt:$it", DeviceKind.BLUETOOTH, it, it)) }.orEmpty()
+        return old + bluetooth
+    }
+
+    // ------------------------------------------------------------------ programs, sites and own buttons
 
     @Synchronized
     fun addLink(link: QuickLink) = saveLinks((_links.value.filter { it.target != link.target } + link).takeLast(MAX_LINKS))
@@ -70,18 +91,44 @@ class SettingsStore(context: Context) {
 
     private fun saveLinks(list: List<QuickLink>) {
         _links.value = list
-        prefs.edit().putString(KEY_LINKS, SavedItems.linksToText(list)).apply()
+        prefs.edit().putString(KEY_LINKS, QuickLinkText.write(list)).apply()
     }
 
-    /** Permanent code of this phone for PC programs that were downloaded from it. */
+    /** Adds a button, or replaces the one with the same id at its place. */
     @Synchronized
-    fun phoneCode(): String {
-        val saved = prefs.getString(KEY_PHONE_CODE, "") ?: ""
-        if (NetProtocol.isValidCode(saved)) return saved
+    fun saveButton(button: MyButton) {
+        val list = _buttons.value
+        saveButtons(if (list.any { it.id == button.id }) list.map { if (it.id == button.id) button else it } else (list + button).takeLast(MAX_BUTTONS))
+    }
+
+    @Synchronized
+    fun removeButton(id: String) = saveButtons(_buttons.value.filter { it.id != id })
+
+    private fun saveButtons(list: List<MyButton>) {
+        _buttons.value = list
+        prefs.edit().putString(KEY_BUTTONS, MyButtonText.write(list)).apply()
+    }
+
+    // ------------------------------------------------------------------ who this phone is
+
+    /** Permanent code of this phone for PC programs that come from it: six digits and twelve letters. */
+    @Synchronized
+    fun phoneSecret(): String {
         val random = SecureRandom()
-        val code = buildString { repeat(NetProtocol.CODE_LENGTH) { append(random.nextInt(10)) } }
-        prefs.edit().putString(KEY_PHONE_CODE, code).apply()
-        return code
+        val code = prefs.getString(KEY_PHONE_CODE, "").orEmpty().takeIf { NetProtocol.isValidCode(it) }
+            ?: buildString { repeat(NetProtocol.CODE_LENGTH) { append(random.nextInt(10)) } }
+        val saved = code + prefs.getString(KEY_PHONE_KEY, "").orEmpty()
+        if (PcSecret.isLong(saved)) return saved
+        val secret = code + PcSecret.newKey(random)
+        prefs.edit().putString(KEY_PHONE_CODE, code).putString(KEY_PHONE_KEY, secret.drop(NetProtocol.CODE_LENGTH)).apply()
+        return secret
+    }
+
+    /** Key and certificate TVs recognise this phone by. Making them takes a moment: never call this on the main thread. */
+    @Synchronized
+    fun tvIdentity(): TvIdentity {
+        prefs.getString(KEY_TV_IDENTITY, null)?.let { text -> TvIdentity.fromText(text)?.let { return it } }
+        return TvIdentity.create().also { prefs.edit().putString(KEY_TV_IDENTITY, it.toText()).apply() }
     }
 
     /** True once a PC program has connected to this phone by itself. */
@@ -91,22 +138,15 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_QUICK_PAIRED, true).apply()
     }
 
-    /** Bluetooth address of the computer the phone was last connected to as a mouse. */
-    fun lastHidHost(): String = prefs.getString(KEY_LAST_HID, "") ?: ""
+    /** Section of the remote that was open last, by kind of device. */
+    fun lastSection(kind: String): String = prefs.getString(KEY_SECTION + kind, "").orEmpty()
 
-    fun saveLastHidHost(address: String) {
-        prefs.edit().putString(KEY_LAST_HID, address).apply()
-    }
-
-    fun lastTab(): Int = prefs.getInt(KEY_LAST_TAB, 0).coerceIn(0, MAX_TAB)
-
-    fun saveLastTab(tab: Int) {
-        prefs.edit().putInt(KEY_LAST_TAB, tab.coerceIn(0, MAX_TAB)).apply()
+    fun saveLastSection(kind: String, section: String) {
+        prefs.edit().putString(KEY_SECTION + kind, section).apply()
     }
 
     private fun load(): AppSettings {
         val d = AppSettings()
-        val volume = VolumeKeysMode.entries.firstOrNull { it.name == prefs.getString(KEY_VOLUME_KEYS, null) } ?: d.volumeKeys
         return sanitize(
             AppSettings(
                 sensitivity = prefs.getFloat(KEY_SENSITIVITY, d.sensitivity),
@@ -117,18 +157,25 @@ class SettingsStore(context: Context) {
                 keepScreenOn = prefs.getBoolean(KEY_KEEP_ON, d.keepScreenOn),
                 haptics = prefs.getBoolean(KEY_HAPTICS, d.haptics),
                 airSensitivity = prefs.getFloat(KEY_AIR, d.airSensitivity),
-                volumeKeys = volume,
+                volumeKeys = named(KEY_VOLUME_KEYS, VolumeKeysMode.entries) ?: d.volumeKeys,
                 autoReconnect = prefs.getBoolean(KEY_AUTO, d.autoReconnect),
                 gestures = prefs.getBoolean(KEY_GESTURES, d.gestures),
-                theme = ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME, null) } ?: d.theme
+                theme = named(KEY_THEME, ThemeMode.entries) ?: d.theme,
+                quickKeys = prefs.getString(KEY_QUICK_KEYS, null)?.split(',')?.mapNotNull { name -> QuickKey.entries.firstOrNull { it.name == name } } ?: d.quickKeys,
+                player = named(KEY_PLAYER, PlayerMode.entries) ?: d.player,
+                voice = prefs.getString(KEY_VOICE, null) ?: d.voice,
+                tvSwipe = prefs.getBoolean(KEY_TV_SWIPE, d.tvSwipe)
             )
         )
     }
 
+    private fun <T : Enum<T>> named(key: String, entries: List<T>): T? = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
+
     private fun sanitize(s: AppSettings): AppSettings = s.copy(
         sensitivity = s.sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY),
         scrollSpeed = s.scrollSpeed.coerceIn(MIN_SCROLL, MAX_SCROLL),
-        airSensitivity = s.airSensitivity.coerceIn(MIN_AIR, MAX_AIR)
+        airSensitivity = s.airSensitivity.coerceIn(MIN_AIR, MAX_AIR),
+        quickKeys = s.quickKeys.takeIf { it.size == QuickKey.DEFAULT.size } ?: QuickKey.DEFAULT
     )
 
     companion object {
@@ -138,11 +185,11 @@ class SettingsStore(context: Context) {
         const val MAX_SCROLL = 3f
         const val MIN_AIR = 0.3f
         const val MAX_AIR = 3f
-        const val MAX_TAB = 8
-        const val MAX_COMPUTERS = 5
+        const val MAX_DEVICES = 12
         const val MAX_LINKS = 24
+        const val MAX_BUTTONS = 24
 
-        private const val PREFS_NAME = "pult_settings"
+        const val PREFS_NAME = "pult_settings"
         private const val KEY_SENSITIVITY = "sensitivity"
         private const val KEY_SCROLL_SPEED = "scroll_speed"
         private const val KEY_ACCELERATION = "acceleration"
@@ -153,15 +200,23 @@ class SettingsStore(context: Context) {
         private const val KEY_AIR = "air_sensitivity"
         private const val KEY_VOLUME_KEYS = "volume_keys"
         private const val KEY_AUTO = "auto_reconnect"
-        private const val KEY_LAST_HOST = "last_host"
-        private const val KEY_LAST_CODE = "last_code"
-        private const val KEY_LAST_HID = "last_hid_host"
-        private const val KEY_LAST_TAB = "last_panel"
-        private const val KEY_PHONE_CODE = "phone_code"
-        private const val KEY_QUICK_PAIRED = "quick_paired"
         private const val KEY_GESTURES = "gestures"
         private const val KEY_THEME = "theme"
-        private const val KEY_COMPUTERS = "computers"
+        private const val KEY_QUICK_KEYS = "quick_keys"
+        private const val KEY_PLAYER = "player"
+        private const val KEY_VOICE = "voice"
+        private const val KEY_TV_SWIPE = "tv_swipe"
+        private const val KEY_PHONE_CODE = "phone_code"
+        private const val KEY_PHONE_KEY = "phone_key"
+        private const val KEY_TV_IDENTITY = "tv_identity"
+        private const val KEY_QUICK_PAIRED = "quick_paired"
+        private const val KEY_DEVICES = "devices"
         private const val KEY_LINKS = "links"
+        private const val KEY_BUTTONS = "buttons"
+        private const val KEY_SECTION = "section_"
+
+        // Names of version 3, read once.
+        private const val KEY_COMPUTERS = "computers"
+        private const val KEY_LAST_HID = "last_hid_host"
     }
 }

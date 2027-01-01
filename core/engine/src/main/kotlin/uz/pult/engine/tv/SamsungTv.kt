@@ -104,6 +104,8 @@ class SamsungTv(
         control(linkedMapOf("Cmd" to encoded, "DataOfCmd" to "base64", "TypeOfRemote" to "SendInputString"))
     }
 
+    override fun edit(old: String, new: String) = text(new)
+
     fun endText() {
         typing = false
         control(mapOf("TypeOfRemote" to "SendInputEnd"))

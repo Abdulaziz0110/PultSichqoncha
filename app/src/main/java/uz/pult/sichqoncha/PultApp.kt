@@ -9,5 +9,6 @@ class PultApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.problems.watchCrashes()
     }
 }

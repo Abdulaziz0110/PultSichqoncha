@@ -69,6 +69,13 @@ interface TvRemote {
     /** Puts [text] into the input field that is open on the TV. */
     fun text(text: String) = Unit
 
+    /** The user changed what is typed from [old] to [new]. */
+    fun edit(old: String, new: String) {
+        val change = uz.pult.engine.TextTyper.edit(old, new)
+        repeat(change.deletions) { press(TvKey.BACKSPACE) }
+        if (change.added.isNotEmpty()) text(change.added)
+    }
+
     fun volume(level: Int) = Unit
 
     fun launch(app: TvApp) = Unit

@@ -3,23 +3,18 @@ package uz.pult.sichqoncha.net
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
-import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
-import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -32,28 +27,37 @@ import kotlinx.coroutines.launch
 import uz.pult.engine.AttemptLimiter
 import uz.pult.engine.Lan
 import uz.pult.engine.NetProtocol
+import uz.pult.engine.PcHandshake
+import uz.pult.engine.PcPiece
 import uz.pult.engine.PcProtocol
+import uz.pult.engine.PcSecret
+import uz.pult.engine.PcWire
 import uz.pult.sichqoncha.link.PcInbox
 import uz.pult.sichqoncha.link.ProgramLink
 
-enum class NetStatus { IDLE, SEARCHING, CONNECTING, CONNECTED }
+enum class NetStatus { IDLE, CONNECTING, CONNECTED }
 
-enum class NetError { NONE, WRONG_CODE, UNREACHABLE, BAD_ANSWER, LOST, BAD_CODE_FORMAT, BAD_ADDRESS }
+enum class NetError { NONE, WRONG_CODE, UNREACHABLE, BAD_ANSWER, OLD_PROGRAM, LOST, BAD_CODE_FORMAT, BAD_ADDRESS }
 
 data class NetUiState(
     val status: NetStatus = NetStatus.IDLE,
     val hostName: String? = null,
     val error: NetError = NetError.NONE,
+    val searching: Boolean = false,
     val found: List<FoundHost> = emptyList(),
     /** True while PC programs may connect to this phone by themselves. */
     val listening: Boolean = false,
     /** True when the current link was opened by the PC program, not by the phone. */
     val incoming: Boolean = false,
     /** Network address of the connected computer. */
-    val address: String? = null
+    val address: String? = null,
+    /** Nobody in the network can read what is sent. */
+    val sealed: Boolean = false,
+    /** Secret the phone should remember for this computer. */
+    val secret: String = ""
 )
 
-/** Sends mouse and keyboard commands to the PC program over TCP (Wi-Fi, hotspot or USB tethering). */
+/** Sends what the user does to the PC program over Wi-Fi, a hotspot or USB tethering. */
 class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,12 +72,14 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
     private var socket: Socket? = null
 
     private var connectJob: Job? = null
-
-    private val random = SecureRandom()
     private val limiter = AttemptLimiter()
 
     @Volatile
-    private var listenCode = ""
+    private var listenSecret = ""
+
+    /** Programs older than version 4 are let in only while the user has not connected a newer one. */
+    @Volatile
+    var allowOpenPrograms: () -> Boolean = { true }
 
     @Volatile
     private var listener: Listener? = null
@@ -95,52 +101,61 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
 
     override val supportsUnicodeText: Boolean = true
 
+    /** Looks for computers with the program; the list is filled when the search ends. */
     fun discover() {
-        val status = _state.value.status
-        if (status == NetStatus.CONNECTING || status == NetStatus.CONNECTED || status == NetStatus.SEARCHING) {
-            return
-        }
-        _state.update { it.copy(status = NetStatus.SEARCHING, error = NetError.NONE) }
+        if (_state.value.searching) return
+        _state.update { it.copy(searching = true) }
         scope.launch {
-            val hosts = try {
-                NetDiscovery.scan()
-            } catch (e: IOException) {
-                Log.w(TAG, "Discovery failed", e)
-                emptyList()
-            }
-            _state.update { current ->
-                if (current.status == NetStatus.SEARCHING) {
-                    current.copy(status = NetStatus.IDLE, found = hosts)
-                } else {
-                    current.copy(found = hosts)
-                }
-            }
+            val hosts = search()
+            _state.update { it.copy(searching = false, found = hosts) }
         }
     }
 
-    fun connect(host: String, port: Int, code: String) {
-        if (!NetProtocol.isValidCode(code)) {
+    private fun search(): List<FoundHost> = try {
+        NetDiscovery.scan()
+    } catch (e: IOException) {
+        Log.w(TAG, "Discovery failed", e)
+        emptyList()
+    }
+
+    /**
+     * Connects to a computer. When it does not answer at [host] and [name] is known, it is looked for in the network:
+     * routers hand out new addresses now and then.
+     */
+    fun connect(host: String, port: Int, secret: String, mustSeal: Boolean = false, name: String? = null) {
+        if (!PcSecret.isValid(secret)) {
             _state.update { it.copy(status = NetStatus.IDLE, error = NetError.BAD_CODE_FORMAT) }
             return
         }
         closeCurrent()
         val gen = generation.incrementAndGet()
-        _state.update { it.copy(status = NetStatus.CONNECTING, hostName = host, error = NetError.NONE, incoming = false) }
-        connectJob = scope.launch { runConnection(gen, host, port, code) }
+        _state.update { it.copy(status = NetStatus.CONNECTING, hostName = name ?: host, error = NetError.NONE, incoming = false) }
+        connectJob = scope.launch {
+            val reached = runConnection(gen, host, port, secret, mustSeal, last = name == null)
+            if (reached || name == null || generation.get() != gen) return@launch
+            val moved = search().firstOrNull { it.name == name && it.address != host }
+            if (generation.get() != gen) return@launch
+            if (moved == null) fail(gen, NetError.UNREACHABLE) else runConnection(gen, moved.address, moved.port, secret, mustSeal, last = true)
+        }
     }
 
     fun reportBadAddress() {
         _state.update { it.copy(status = NetStatus.IDLE, error = NetError.BAD_ADDRESS) }
     }
 
+    fun clearError() {
+        _state.update { it.copy(error = NetError.NONE) }
+    }
+
     // ------------------------------------------------------------------ links opened by the PC program
+
     /**
-     * Lets PC programs that know [code] connect to the phone. This direction works even when the Windows firewall
+     * Lets PC programs that know [secret] connect to the phone. This direction works even when the Windows firewall
      * refuses incoming connections on the computer.
      */
     @Synchronized
-    fun startListening(code: String) {
-        listenCode = code
+    fun startListening(secret: String) {
+        listenSecret = secret
         if (listener != null) return
         val current = try {
             Listener()
@@ -217,28 +232,21 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
             sock.tcpNoDelay = true
             sock.keepAlive = true
             sock.soTimeout = HANDSHAKE_TIMEOUT_MS
-            val output = sock.getOutputStream()
+            val wire = PcWire(sock.getInputStream(), sock.getOutputStream())
             if (_state.value.status == NetStatus.CONNECTED) {
-                writeLine(output, NetProtocol.BUSY)
+                wire.write(NetProtocol.BUSY)
                 return
             }
-            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-            val code = listenCode
-            val nonce = newNonce()
-            writeLine(output, NetProtocol.phoneGreeting(nonce))
-            val hello = NetProtocol.parsePcHello(reader.readLine(), code, nonce)
-            if (hello == null) {
-                limiter.fail(peerName)
-                writeLine(output, NetProtocol.REFUSED)
-                return
+            when (val result = PcHandshake.accept(wire, listenSecret, allowOpenPrograms())) {
+                is PcHandshake.Result.Refused -> if (result.why == PcHandshake.Refusal.WRONG_CODE) limiter.fail(peerName)
+                is PcHandshake.Result.Done -> {
+                    val gen = generation.incrementAndGet()
+                    closeCurrent()
+                    connectJob = currentCoroutineContext().job
+                    socket = sock
+                    runSession(gen, sock, wire, result, incoming = true)
+                }
             }
-            writeLine(output, NetProtocol.auth(code, hello.nonce))
-            if (NetProtocol.parseOk(reader.readLine()) == null) return
-            val gen = generation.incrementAndGet()
-            closeCurrent()
-            connectJob = currentCoroutineContext().job
-            socket = sock
-            runSession(gen, sock, reader, output, hello.name, incoming = true)
         } catch (e: IOException) {
             Log.i(TAG, "Incoming link failed: " + e.message)
         } finally {
@@ -246,16 +254,10 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
         }
     }
 
-    private fun newNonce(): String {
-        val bytes = ByteArray(8)
-        random.nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-    }
-
     /** Asks the connected PC program to download a file from the phone. */
-    fun sendFetch(port: Int, path: String, open: Boolean, name: String): Boolean {
+    fun sendFetch(port: Int, path: String, open: Boolean, name: String, key: String?): Boolean {
         if (_state.value.status != NetStatus.CONNECTED) return false
-        return sendLine(NetProtocol.fetch(port, path, open, name))
+        return sendLine(NetProtocol.fetch(port, path, open, name, key))
     }
 
     override fun sendLine(line: String): Boolean = outbox?.trySend(line)?.isSuccess == true
@@ -265,7 +267,7 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
         stopListening()
         generation.incrementAndGet()
         closeCurrent()
-        _state.update { it.copy(status = NetStatus.IDLE, hostName = null, error = NetError.NONE) }
+        _state.update { it.copy(status = NetStatus.IDLE, hostName = null, error = NetError.NONE, sealed = false, secret = "") }
     }
 
     private fun closeCurrent() {
@@ -283,68 +285,68 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
 
     private fun fail(gen: Int, error: NetError) {
         if (generation.get() == gen) {
-            _state.update { it.copy(status = NetStatus.IDLE, hostName = null, error = error) }
+            _state.update { it.copy(status = NetStatus.IDLE, hostName = null, error = error, sealed = false, secret = "") }
         }
     }
 
-    private suspend fun runConnection(gen: Int, host: String, port: Int, code: String) {
+    /** False when nobody answered at the address; with [last] that is reported as an error. */
+    private suspend fun runConnection(gen: Int, host: String, port: Int, secret: String, mustSeal: Boolean, last: Boolean): Boolean {
         val sock = Socket()
         socket = sock
         try {
-            sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            try {
+                sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            } catch (e: IOException) {
+                Log.i(TAG, "Nobody at $host: " + e.message)
+                if (last) fail(gen, NetError.UNREACHABLE)
+                return false
+            }
             sock.tcpNoDelay = true
             sock.keepAlive = true
             sock.soTimeout = HANDSHAKE_TIMEOUT_MS
-            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-            val output = sock.getOutputStream()
-
-            val nonce = NetProtocol.parseHello(reader.readLine())
-            if (nonce == null) {
-                fail(gen, NetError.BAD_ANSWER)
-                return
+            val wire = PcWire(sock.getInputStream(), sock.getOutputStream())
+            when (val result = PcHandshake.dial(wire, secret, mustSeal)) {
+                is PcHandshake.Result.Done -> runSession(gen, sock, wire, result, incoming = false)
+                is PcHandshake.Result.Refused -> fail(
+                    gen,
+                    when (result.why) {
+                        PcHandshake.Refusal.WRONG_CODE -> NetError.WRONG_CODE
+                        PcHandshake.Refusal.OLD_PROGRAM -> NetError.OLD_PROGRAM
+                        PcHandshake.Refusal.BAD_ANSWER, PcHandshake.Refusal.BUSY -> NetError.BAD_ANSWER
+                    }
+                )
             }
-            writeLine(output, NetProtocol.auth(code, nonce))
-            val name = NetProtocol.parseOk(reader.readLine())
-            if (name == null) {
-                fail(gen, NetError.WRONG_CODE)
-                return
-            }
-            runSession(gen, sock, reader, output, name, incoming = false)
         } catch (e: IOException) {
             Log.i(TAG, "Network error: " + e.message)
             fail(gen, NetError.UNREACHABLE)
         } finally {
             closeQuietly(sock)
         }
+        return true
     }
 
     /** Sends the queued commands over an authenticated link until it ends; a silent computer counts as lost. */
-    private suspend fun runSession(
-        gen: Int,
-        sock: Socket,
-        reader: BufferedReader,
-        output: OutputStream,
-        name: String,
-        incoming: Boolean
-    ) {
+    private suspend fun runSession(gen: Int, sock: Socket, wire: PcWire, peer: PcHandshake.Result.Done, incoming: Boolean) {
         sock.soTimeout = 0
         if (generation.get() != gen) return
         val channel = Channel<String>(OUTBOX_CAPACITY)
         outbox = channel
         inbox.reset()
-        val address = sock.inetAddress?.hostAddress
         _state.update {
-            it.copy(status = NetStatus.CONNECTED, hostName = name, error = NetError.NONE, incoming = incoming, address = address)
+            it.copy(
+                status = NetStatus.CONNECTED, hostName = peer.name, error = NetError.NONE, incoming = incoming,
+                address = sock.inetAddress?.hostAddress, sealed = wire.sealed, secret = peer.secret
+            )
         }
         val watcher = scope.launch {
             try {
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val piece = wire.read() ?: break
                     // Older PC programs never answer; only one that does is expected to keep answering.
-                    if (line == NetProtocol.PING) {
+                    if (piece is PcPiece.Line && piece.text == NetProtocol.PING) {
                         sock.soTimeout = PONG_TIMEOUT_MS
                     } else {
-                        inbox.onLine(line) { sendLine(it) }
+                        inbox.onPiece(piece, wire.sealed) { sendLine(it) }
                     }
                 }
             } catch (e: IOException) {
@@ -357,7 +359,7 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
             while (channel.trySend(NetProtocol.PING).isSuccess) delay(PING_INTERVAL_MS)
         }
         try {
-            for (line in channel) writeLine(output, line)
+            for (line in channel) wire.write(line)
         } catch (e: IOException) {
             Log.i(TAG, "Send failed: " + e.message)
         } finally {
@@ -379,63 +381,36 @@ class NetLink(context: Context, private val inbox: PcInbox) : ProgramLink {
         }
     }
 
-    private fun writeLine(output: OutputStream, line: String) {
-        output.write((line + "\n").toByteArray(Charsets.UTF_8))
-        output.flush()
-    }
-
     private fun send(line: String) {
         outbox?.trySend(line)
     }
 
     override fun sendMouse(dx: Int, dy: Int, wheel: Int, pan: Int) {
-        if (dx != 0 || dy != 0) {
-            send(NetProtocol.move(dx, dy))
-        }
-        if (wheel != 0 || pan != 0) {
-            send(NetProtocol.scroll(wheel, pan))
-        }
+        if (dx != 0 || dy != 0) send(NetProtocol.move(dx, dy))
+        if (wheel != 0 || pan != 0) send(NetProtocol.scroll(wheel, pan))
     }
 
-    override fun setButton(mask: Int, down: Boolean) {
-        send(NetProtocol.button(mask, down))
-    }
+    override fun setButton(mask: Int, down: Boolean) = send(NetProtocol.button(mask, down))
 
     override fun click(mask: Int) {
         send(NetProtocol.button(mask, true))
         send(NetProtocol.button(mask, false))
     }
 
-    override fun tapKey(modifiers: Int, usage: Int) {
-        send(NetProtocol.key(modifiers, usage))
-    }
+    override fun tapKey(modifiers: Int, usage: Int) = send(NetProtocol.key(modifiers, usage))
 
-    override fun holdKey(usage: Int, down: Boolean) {
-        send(PcProtocol.hold(usage, down))
-    }
+    override fun holdKey(usage: Int, down: Boolean) = send(PcProtocol.hold(usage, down))
 
-    override fun sendConsumer(usage: Int) {
-        send(NetProtocol.consumer(usage))
-    }
+    override fun sendConsumer(usage: Int) = send(NetProtocol.consumer(usage))
 
     override fun typeText(text: String) {
-        for (line in NetProtocol.textLines(text)) {
-            send(line)
-        }
-    }
-
-    val isActive: Boolean
-        get() = _state.value.status == NetStatus.CONNECTED || _state.value.status == NetStatus.CONNECTING
-
-    fun shutdown() {
-        disconnect()
-        scope.cancel()
+        for (line in NetProtocol.textLines(text)) send(line)
     }
 
     private companion object {
         const val TAG = "NetLink"
-        const val CONNECT_TIMEOUT_MS = 4000
-        const val HANDSHAKE_TIMEOUT_MS = 5000
+        const val CONNECT_TIMEOUT_MS = 3000
+        const val HANDSHAKE_TIMEOUT_MS = 6000
         const val OUTBOX_CAPACITY = 2000
         const val PING_INTERVAL_MS = 4_000L
         const val PONG_TIMEOUT_MS = 15_000
